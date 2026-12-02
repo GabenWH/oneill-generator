@@ -129,7 +129,6 @@ public static class CylinderPlayChecks
                 }
                 if(CheckBuoyancy)
                 {
-                    rig.GetComponent<DroneController>().enabled=false;
                     world.simulateCoriolis=false;
                     rb.isKinematic=false;rb.velocity=Vector3.zero;rb.angularVelocity=Vector3.zero;
                     rig.fanPower=0f;

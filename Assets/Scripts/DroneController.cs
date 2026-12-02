@@ -5,7 +5,6 @@ using UnityEngine;
 
 public class DroneController : MonoBehaviour
 {
-    
     [Header("Movement")]
     public float thrust = 30f;
     public float boostMultiplier = 4f;
@@ -120,45 +119,64 @@ public class DroneController : MonoBehaviour
         float proximity = Mathf.Clamp01(1f - distance / range);
         return Mathf.Max(0f, (lift * proximity - damping * verticalSpeed) * proximity);
     }
-    
+
     private void ApplyGroundEffect()
     {
         if (cylinderGravity == null) cylinderGravity = GetComponent<CylinderGravity>();
         ONeillWorld world = cylinderGravity != null ? cylinderGravity.world : null;
         if (world == null || groundEffectRange <= 0f) return;
 
-        Vector3 radial = rb.position - world.transform.position;
-        radial.z = 0f;
+        float power = TryGetComponent(out DroneRig rig) ? Mathf.Clamp01(rig.fanPower) : 1f;
+        if (power == 0f) return;
+
+        Transform cylinder = world.transform;
+        Vector3 origin = rb.position;
+        Vector3 local = cylinder.InverseTransformPoint(origin);
+        Vector3 radial = new Vector3(local.x, local.y, 0f);
         if (radial.sqrMagnitude < .001f) return;
-        Vector3 down = radial.normalized;
-        int count = Physics.RaycastNonAlloc(rb.position, down, groundHits, groundEffectRange,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        float radius = radial.magnitude;
+        Vector3 worldRadial = cylinder.TransformVector(radial / radius);
+        float radialScale = worldRadial.magnitude;
+        if (radialScale <= 0f) return;
+        Vector3 down = worldRadial / radialScale;
+
         float closest = groundEffectRange;
+        bool underwater = false;
+        var water = world.GetComponentInChildren<CylinderWaterSimulation>();
+        float angle = Mathf.Atan2(local.y, local.x);
+        if (water != null && water.world == world && water.TryGetSurfaceRadius(world, angle, local.z, out float waterRadius))
+        {
+            float clearance = (waterRadius - radius) * radialScale;
+            underwater = clearance < 0f;
+            if (!underwater) closest = Mathf.Min(closest, clearance);
+        }
+
+        RaycastHit[] hits = groundHits;
+        int count = Physics.RaycastNonAlloc(origin, down, hits, groundEffectRange,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+        {
+            // A saturated query can omit the nearest eligible surface.
+            hits = Physics.RaycastAll(origin, down, groundEffectRange,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            count = hits.Length;
+        }
+
         for (int i = 0; i < count; i++)
         {
-            RaycastHit hit = groundHits[i];
-            var land = hit.collider.GetComponentInParent<LandChunk>();
-            if (hit.collider.GetComponentInParent<CylinderChunk>() == null &&
-                hit.collider.GetComponentInParent<CylinderWindowChunk>() == null) continue;
-            Vector3 surfaceRadius = hit.point - world.transform.position;
-            surfaceRadius.z = 0f;
-            // Submerged terrain is handled by the water simulation instead.
-            if (land != null && surfaceRadius.magnitude >= world.WaterRadius) continue;
-            closest = Mathf.Min(closest, hit.distance);
+            RaycastHit hit = hits[i];
+            if (hit.distance >= closest || hit.collider == null) continue;
+            var chunk = hit.collider.GetComponentInParent<CylinderChunk>();
+            if (chunk is CylinderWindowChunk || (chunk is LandChunk && !underwater))
+                closest = hit.distance;
         }
-        Vector3 local = world.transform.InverseTransformPoint(rb.position);
-        float radius = new Vector2(local.x, local.y).magnitude;
-        float angle = Mathf.Atan2(local.y, local.x);
-        var water = world.GetComponentInChildren<CylinderWaterSimulation>();
-        if (radius > .0001f && water!= null && water.TryGetSurfaceRadius(world, angle, local.z, out float waterRadius))
-        {
-            float gap = waterRadius - radius;
-            if (gap >= 0f) closest = Mathf.Min(closest, gap);
-        }
+
+        if (closest >= groundEffectRange) return;
         float speed = Vector3.Dot(rb.velocity, -down);
         float acceleration = GroundEffectAcceleration(closest, speed, groundEffectRange,
             groundEffectLift, groundEffectDamping);
-        rb.AddForce(-down * acceleration, ForceMode.Acceleration);
+        rb.AddForce(-down * (acceleration * power), ForceMode.Acceleration);
     }
 
     private void HandleMovement()

@@ -69,13 +69,115 @@ public static class CylinderWorldChecks
 
     private static void CheckGroundEffect()
     {
-        var method = typeof(DroneController).GetMethod("GroundEffectAcceleration");
-        Require(method != null, "Drone must provide a ground-effect cushion.");
-        float near = (float)method.Invoke(null, new object[] { 2f, 0f, 8f, 20f, 4f });
-        float far = (float)method.Invoke(null, new object[] { 8f, 0f, 8f, 20f, 4f });
-        float descending = (float)method.Invoke(null, new object[] { 2f, -3f, 8f, 20f, 4f });
+        float near = DroneController.GroundEffectAcceleration(2f, 0f, 8f, 20f, 4f);
+        float far = DroneController.GroundEffectAcceleration(8f, 0f, 8f, 20f, 4f);
+        float descending = DroneController.GroundEffectAcceleration(2f, -3f, 8f, 20f, 4f);
         Require(near > 9.81f && far == 0f, "Cushion must lift near land and fade out at its range.");
         Require(descending > near, "Cushion must damp descent toward land.");
+
+        var root = new GameObject("Ground-effect checks");
+        try
+        {
+            root.transform.position = new Vector3(20f, -40f, 100000f);
+            var world = root.AddComponent<ONeillWorld>();
+            world.radius = 100f;
+            world.length = 240f;
+            world.terrainAmplitude = 0f;
+            world.seaLevel = 5f;
+            var chunks = root.AddComponent<CylinderChunkManager>();
+            chunks.world = world;
+            chunks.angularChunks = 6;
+            chunks.angularResolution = 24;
+            var land = AddGroundEffectChunk<LandChunk>(chunks, 0);
+            var glass = AddGroundEffectChunk<CylinderWindowChunk>(chunks, 1);
+
+            var craft = new GameObject("Ground-effect test craft");
+            craft.transform.SetParent(root.transform, false);
+            var body = craft.AddComponent<Rigidbody>();
+            body.useGravity = false;
+            craft.AddComponent<CylinderGravity>().world = world;
+            var rig = craft.AddComponent<DroneRig>();
+            var controller = craft.AddComponent<DroneController>();
+            controller.groundEffectRange = 12f;
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            typeof(DroneController).GetField("rb", flags).SetValue(controller, body);
+            var apply = typeof(DroneController).GetMethod("ApplyGroundEffect", flags);
+            float expected = DroneController.GroundEffectAcceleration(3f, 0f, 12f,
+                controller.groundEffectLift, controller.groundEffectDamping);
+
+            void CheckLift(Vector3 origin, Vector3 down, float acceleration, string message)
+            {
+                body.position = origin;
+                Physics.SyncTransforms();
+                Vector3 initial = body.GetAccumulatedForce();
+                apply.Invoke(controller, null);
+                Vector3 lift = (body.GetAccumulatedForce() - initial) / body.mass;
+                Require((lift + down * acceleration).magnitude < .03f, $"{message} Got {lift}.");
+            }
+
+            Vector3 SurfacePoint(CylinderChunk chunk, Vector3 down)
+            {
+                Physics.SyncTransforms();
+                var ray = new Ray(root.transform.position, down);
+                Require(chunk.GetComponent<MeshCollider>().Raycast(ray, out RaycastHit hit, 120f),
+                    $"{chunk.GetType().Name} must have an inward-facing collider.");
+                return hit.point;
+            }
+
+            const float landAngle = 26f * Mathf.Deg2Rad;
+            const float glassAngle = 86f * Mathf.Deg2Rad;
+            Vector3 landDown = new Vector3(Mathf.Cos(landAngle), Mathf.Sin(landAngle), 0f);
+            Vector3 glassDown = new Vector3(Mathf.Cos(glassAngle), Mathf.Sin(glassAngle), 0f);
+            Vector3 landOrigin = SurfacePoint(land, landDown) - landDown * 3f;
+            CheckLift(landOrigin, landDown, expected, "Land below nominal sea level still supports lift in a dry world.");
+
+            var obstacles = new GameObject("Unrelated colliders");
+            obstacles.transform.SetParent(root.transform, false);
+            for (int i = 0; i < 40; i++)
+            {
+                var obstacle = new GameObject("Obstacle");
+                obstacle.transform.SetParent(obstacles.transform, false);
+                obstacle.transform.position = landOrigin + landDown * (.25f + i * .05f);
+                obstacle.AddComponent<SphereCollider>().radius = .02f;
+            }
+            CheckLift(landOrigin, landDown, expected, "Unrelated hits must not hide land when the ray buffer fills.");
+            UnityEngine.Object.DestroyImmediate(obstacles);
+
+            var water = root.AddComponent<CylinderWaterSimulation>();
+            water.world = world;
+            water.chunks = chunks;
+            Vector3 glassOrigin = SurfacePoint(glass, glassDown) - glassDown * 3f;
+            CheckLift(glassOrigin, glassDown, expected, "Glass must apply inward lift even when water is configured.");
+
+            Require(water.TryGetSurfaceRadius(world, landAngle, 0f, out float surfaceRadius),
+                "The water fixture must expose the real sea above the land collider.");
+            Vector3 waterOrigin = root.transform.position + landDown * (surfaceRadius - 3f);
+            CheckLift(waterOrigin, landDown, expected, "Water must produce the same lift at 3 m and win over submerged land.");
+            CheckLift(waterOrigin + landDown * 4f, landDown, 0f, "Submerged land must leave lift to buoyancy.");
+            CheckLift(root.transform.position + landDown * 70f, landDown, 0f, "No surface in range must give zero lift.");
+
+            root.transform.rotation = Quaternion.Euler(35f, 20f, 0f);
+            Vector3 tiltedDown = root.transform.TransformDirection(glassDown);
+            Vector3 tiltedOrigin = SurfacePoint(glass, tiltedDown) - tiltedDown * 3f;
+            CheckLift(tiltedOrigin, tiltedDown, expected, "Lift must follow the cylinder axis after rotation.");
+            rig.fanPower = .5f;
+            CheckLift(tiltedOrigin, tiltedDown, expected * .5f, "Half fan power must give half the cushion.");
+            rig.fanPower = 0f;
+            CheckLift(tiltedOrigin, tiltedDown, 0f, "A craft with its fans off must have no cushion.");
+            Debug.Log($"CYLINDER_GROUND_EFFECT_PASS land/glass/water={expected:F2} m/s² at 3 m");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
+    private static T AddGroundEffectChunk<T>(CylinderChunkManager chunks, int angularIndex) where T : CylinderChunk
+    {
+        var tile = new GameObject(typeof(T).Name);
+        tile.transform.SetParent(chunks.transform, false);
+        var chunk = tile.AddComponent<T>();
+        chunk.Generate(chunks.world, angularIndex, 0, chunks.angularChunks, 1, chunks.angularResolution, 4,
+            ChunkEdges.None);
+        return chunk;
     }
 
     private static void CheckWalls(Mesh mesh, int surfaceVertices, ONeillWorld world)

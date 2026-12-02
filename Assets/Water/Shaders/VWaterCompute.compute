@@ -81,7 +81,7 @@ Texture2D<float4> OldBuffer;
 [numthreads(32,32,1)]
 void CSWater(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= BUFFER_SIZE || id.y >= BUFFER_SIZE) return;
+    if (any(id.xy >= (uint)BUFFER_SIZE)) return;
     int2 center = int2(id.xy);
     int2 north = ClampIndex(center + int2(0, -1));
     int2 south = ClampIndex(center + int2(0, 1));
@@ -138,7 +138,7 @@ float2 offsetVector;
 [numthreads(32,32,1)]
 void CSOffsetBuffers(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= BUFFER_SIZE || id.y >= BUFFER_SIZE) return;
+    if (any(id.xy >= (uint)BUFFER_SIZE)) return;
     float2 uv = WorldToUV(UVToWorld(IDToUV(id)) + offsetVector);
     int2 source = int2(round(uv * BUFFER_SIZE));
     bool inside = all(source >= 0) && all(source < BUFFER_SIZE);

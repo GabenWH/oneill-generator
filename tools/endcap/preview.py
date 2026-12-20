@@ -54,6 +54,7 @@ for loc, power in [((1, -2, 3), 3.8), ((-2, 1, -2), 2.1)]:
 def finish(name, color, alpha=1):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
+    mat.diffuse_color = (*color, alpha)
     shader = mat.node_tree.nodes["Principled BSDF"]
     shader.inputs["Base Color"].default_value = (*color, 1)
     shader.inputs["Alpha"].default_value = alpha
@@ -70,9 +71,8 @@ def finish(name, color, alpha=1):
     return mat
 
 
-ivory = finish("Porcelain", (0.83, 0.83, 0.73))
-steel = finish("Anodized blue", (0.085, 0.19, 0.26))
-amber = finish("Solar yellow", (1, 0.46, 0.045))
+white = finish("Porcelain white", (0.86, 0.86, 0.86))
+steel = finish("Graphite gray", (0.17, 0.17, 0.17))
 glass = finish("Glazing", (0.5, 0.65, 0.7), 0.025)
 land = finish("Land proxy", (0.19, 0.36, 0.14))
 wall = finish("Shell", (0.22, 0.19, 0.15))
@@ -166,18 +166,18 @@ def end(sign):
     rail(
         "Crown",
         [(3870, 0), (3980, 0), (3980, 127), (3870, 127)],
-        ivory,
+        white,
         [(i, i + 11) for i in range(0, N, 12)],
     )
-    rail("Rim stripe", [(3848, 6), (3860, 1), (3860, 111), (3848, 101)], amber)
+    rail("Rim stripe", [(3848, 6), (3860, 1), (3860, 111), (3848, 101)], white)
     for r, w, h, mat in [
         (490, 47, 42, steel),
-        (540, 22, 48, ivory),
-        (438, 9, 38, amber),
-        (1500, 9, 11, ivory),
+        (540, 22, 48, white),
+        (438, 9, 38, white),
+        (1500, 9, 11, white),
         (2500, 16, 19, steel),
-        (2530, 7, 22, ivory),
-        (3280, 8, 10, ivory),
+        (2530, 7, 22, white),
+        (3280, 8, 10, white),
     ]:
         d = depth(r)
         rail("Hoop", [(r - w, d - h), (r + w, d - h), (r + w, d + h), (r - w, d + h)], mat)
@@ -208,7 +208,7 @@ def end(sign):
                         for k in range(4):
                             b, c = a + k, a + (k + 1) % 4
                             f.append((b - 4, c - 4, c, b))
-        build("Twin ribs" if major else "Mullions", v, f, ivory if major else steel, True)
+        build("Twin ribs" if major else "Mullions", v, f, white if major else steel, True)
     return pane
 
 

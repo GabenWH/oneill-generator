@@ -1,0 +1,16 @@
+# Walk, ride and fly in Harbor Beach
+
+Open SampleScene in Unity 2022.3.62f3. Use Cylinder A for flight, Waterfront district on, Start Landed at Harbor on. Enter Play. Click Game to lock the cursor if needed. Escape releases it.
+
+1. Expect the parked Drone50Updated on a 12 m square at source (522,112), near the west jetty. Fans should be still and all three gear contacts should meet the pad. Run **Tools → O'Neill → Check landed Harbor start** and **Check radial Harbor walking**. The latter briefly moves the walker through five headings, all four directions, off and back onto the pad, and against the drone hull. It restores the pose. Expect HARBOR_LANDED_PASS and HARBOR_WALK_PASS.
+2. Press W, A, S and D separately. W approaches the drone, S walks off the pad, and A and D follow opposite axial directions. Turn the mouse 90° and repeat. Test at Harbor Island angles 30°, 150° and 270° in separate Play sessions with three land stripes. Walk along the west jetty and toward open water. The pier supports feet and the lagoon edge stops travel.
+3. On foot, use F6 for Glasshouse, F7 to change platform and F8 for the jetty or market. B uses a nearby stopped tram or the dock parcel. Try the [ride checks](waterfront/README.md) in a fresh session. While riding, F and Space must leave the drone parked. Exit with B at another stop. Home returns to the pad on foot.
+4. Walk toward the drone until the F prompt appears. Press F and run **Check boarded Harbor start**. Expect HARBOR_BOARDED_PASS with the same camera and listener, origin on the drone, still parked. Release Space, press and hold it to lift off, climb above the pad and allow a second for gear retraction. Run **Check airborne Harbor drone** and expect HARBOR_AIRBORNE_PASS. There is no return landing sequence. Disable Start Landed at Harbor before Play for the central flight start.
+
+## Diagnosis and limits
+
+On the older branch, horizontal and vertical keyboard axes both exist, with duplicate joystick axes. Initial dry chart samples do not explain the reported one-way behavior. At 30° the inward up vector is about 120° from global +Y. The old code asked a legacy CharacterController to resolve a radial step and continuous down motion. The exact hardware symptom has not been reproduced here.
+
+This build reads keyboard directions independently, normalizes diagonals, reprojects the camera heading and uses explicitly oriented capsule sweeps plus radial foot rays. It accepts supported land, deck or pad over 6 cm above water, rejects steep normals, and limits step up/down to 26/32 cm. It never consults the compact island's height function for Waterfront walking. Short obstacles within the step allowance, non-colliding decorations and foliage may be traversable. The pad checks 169 support samples before parking. A failed check or incompatible hull produces a warning and an airborne fallback. The original gear pivots are fitted to readable meshes using the adapted boarding branch code. No change was made to the drone controller, prefab, hover tuning or Ground Effect parameters.
+
+The standalone .NET and Python tests cover direction math, chart support and clearance. Unity input, PhysX, camera, gear fit and flight handoff still require the checks above.

@@ -2,14 +2,17 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Only attached below the generated flight cylinder. The observation camera
-// never takes ownership of the drone, its listener, or the origin tracker.
+// The walker carries the same camera and floating-origin ownership on the tram.
+[DefaultExecutionOrder(-50)]
 public sealed class Waterfront : MonoBehaviour
 {
     WaterfrontModel model;
     readonly List<MeshRenderer> cars=new List<MeshRenderer>();
     readonly HarborRail.Rider rider=new HarborRail.Rider();
-    Camera observer,flight;
+    Camera flight;
+    public bool Riding=>rider.OnBoard;
+    string hint;
+    int hintFrame;
     HarborRail.Pose car;
     double clock;
     int station=2,view;
@@ -54,38 +57,25 @@ public sealed class Waterfront : MonoBehaviour
         }
     }
 
-    void LateUpdate()
+    void Update()
     {
         if(model==null) return;
         clock+=Time.deltaTime;
         Move();
+    }
+
+    void LateUpdate()
+    {
+        if(model==null) return;
         if(!flight) flight=Camera.main;
         if(!flight) return;
-        if(Input.GetKeyDown(KeyCode.F6))
-        {
-            if(!observer)
-            {
-                observer=new GameObject("Harbor observer").AddComponent<Camera>();
-                observer.transform.SetParent(transform,false);
-                observer.CopyFrom(flight);
-                observer.depth=flight.depth+1;
-                observer.clearFlags=CameraClearFlags.Skybox;
-                observer.nearClipPlane=.08f;
-                observer.fieldOfView=54;
-            }
-            else observer.enabled=!observer.enabled;
-        }
-        bool observing=observer && observer.enabled;
-        if(observing) Observe(Input.GetKeyDown(KeyCode.F7),Input.GetKeyDown(KeyCode.F8),Input.GetKeyDown(KeyCode.B));
-        var camera=observing?observer:flight;
+        var camera=flight;
         Vector3 eye=transform.InverseTransformPoint(camera.transform.position);
         Submitted=Draws=0;
         foreach(var tile in model.tiles)
         {
             bool show=tile.Visible(eye,false);
-            // Keep collision in the drone's neighbourhood while observing a distant stop.
-            bool solid=tile.level==1 && tile.Visible(transform.InverseTransformPoint(flight.transform.position),false);
-            if(!tile.renderer && (show||solid)) tile.renderer=Add(model.Get(tile),tile.level==1);
+            if(!tile.renderer && show) tile.renderer=Add(model.Get(tile),tile.level==1);
             if(!tile.renderer) continue;
             tile.renderer.enabled=show;
             if(show) { Submitted+=tile.count; Draws++; }
@@ -109,90 +99,121 @@ public sealed class Waterfront : MonoBehaviour
         }
     }
 
-    void Observe(bool platformKey,bool tourKey,bool act)
+    Vector3 Platform(int index)=>model.Car(model.rail.Station(index)).MultiplyPoint3x4(new Vector3(-4,0,0));
+
+    bool Ride(Transform person,Transform lens,System.Func<Vector3,bool> stand,bool act)
     {
-        if(!rider.OnBoard)
+        var pose=model.Car(car);
+        if(act && car.Stop>=0)
         {
-            if(platformKey) { station=(station+1)%model.rail.Names.Length; view=0; }
-            if(tourKey) view=(view+1)%4;
-        }
-        var platform=model.Car(model.rail.Station(station));
-        Vector3 at=platform.MultiplyPoint3x4(new Vector3(-4,1.8f,0));
-        Vector3 look=platform.MultiplyPoint3x4(new Vector3(0,1.6f,1));
-        if(view==0 && act)
-        {
-            float distance=Vector3.Distance(at,cars[0].transform.localPosition);
-            if(rider.Act(car,distance) && !rider.OnBoard)
+            if(Riding)
             {
-                station=car.Stop;
-                platform=model.Car(car);
-                at=platform.MultiplyPoint3x4(new Vector3(-4,1.8f,0));
-                look=platform.MultiplyPoint3x4(new Vector3(0,1.6f,1));
+                if(rider.CanLeave(car) && stand(transform.TransformPoint(Platform(car.Stop))))
+                {
+                    rider.Act(car,0);
+                    station=car.Stop;
+                    person.rotation=transform.rotation*pose.rotation*Quaternion.Euler(0,90,0);
+                    lens.localPosition=Vector3.up*1.64f;
+                    lens.localRotation=Quaternion.identity;
+                    return true;
+                }
             }
+            else rider.Act(car,Vector3.Distance(person.position,transform.TransformPoint(pose.GetColumn(3))));
         }
-        if(rider.OnBoard)
+        if(!Riding) return false;
+        var feet=pose.MultiplyPoint3x4(new Vector3(0,0,car.Direction*3));
+        person.SetPositionAndRotation(transform.TransformPoint(feet),
+            transform.rotation*pose.rotation*Quaternion.Euler(0,car.Direction>0?0:180,0));
+        lens.localPosition=Vector3.up*4.65f;
+        lens.localRotation=Quaternion.Euler(4,0,0);
+        return true;
+    }
+
+    // Only HarborBoarding calls this, and only while the drone is parked.
+    public bool Visit(Transform person,Transform lens,System.Func<Vector3,bool> stand,bool act)
+    {
+        hintFrame=Time.frameCount;
+        hint="F6 Glasshouse    F7 next platform    F8 dock / market    Home drone";
+        if(Ride(person,lens,stand,act))
         {
-            var pose=model.Car(car);
-            at=pose.MultiplyPoint3x4(new Vector3(0,4.65f,car.Direction*3));
-            look=pose.MultiplyPoint3x4(new Vector3(0,3.2f,car.Direction*22));
+            hint=Riding?(rider.CanLeave(car)?"B to step onto platform":"Riding Harbor Local"):"Back on foot";
+            return true;
         }
-        else if(view==1)
+        var near=transform.InverseTransformPoint(person.position);
+        var dock=model.Point(500,40,.585f);
+        var market=model.Point(536,143,.494f);
+        if(Vector3.Distance(near,cars[0].transform.localPosition)<8 && car.Stop>=0)
+            hint="B to board Harbor Local";
+        else if(!parcel && !delivered && Vector3.Distance(near,dock)<6)
         {
-            at=model.Point(500,40,2.5f); look=model.Point(514,64,1.8f);
-            if(!delivered && act) parcel=true;
+            hint="B to collect the dock parcel";
+            if(act) parcel=true;
         }
-        else if(view==2)
+        else if(parcel && Vector3.Distance(near,market)<6)
         {
-            at=model.Point(536,143,2.5f); look=model.Point(544,178,3.87f);
-            if(parcel && act) { parcel=false; delivered=true; }
+            hint="B to deliver at Lantern Quay";
+            if(act) { parcel=false; delivered=true; }
         }
-        else if(view==3)
+        Vector3 dest,look;
+        if(Input.GetKeyDown(KeyCode.F6)||Input.GetKeyDown(KeyCode.F7))
         {
-            at=model.Point(185,182.3f,3.07f); look=model.Point(209,193,1.41f);
+            station=Input.GetKeyDown(KeyCode.F6)?2:(station+1)%model.rail.Names.Length;
+            dest=Platform(station);
+            look=model.Car(model.rail.Station(station)).GetColumn(3);
         }
-        observer.transform.localPosition=at;
-        observer.transform.localRotation=Quaternion.LookRotation(look-at,HarborIsland.Facing(at)*Vector3.up);
+        else if(Input.GetKeyDown(KeyCode.F8))
+        {
+            view=1-view;
+            dest=view==1?dock:market;
+            look=view==1?model.Point(514,64,.47f):model.Point(544,178,.47f);
+        }
+        else return false;
+        if(stand(transform.TransformPoint(dest)))
+        {
+            person.rotation=transform.rotation*Quaternion.LookRotation(look-dest,HarborIsland.Facing(dest)*Vector3.up);
+            lens.localRotation=Quaternion.identity;
+        }
+        else hint="No safe ground at destination";
+        return true;
     }
 
 #if UNITY_EDITOR
-    // For HarborChecks.Binding on a disposable, generated world only.
     public bool CheckRide()
     {
-        if(Application.isPlaying || !Application.isBatchMode || observer) return false;
-        observer=new GameObject("Temporary observer").AddComponent<Camera>();
-        observer.enabled=false;
-        observer.transform.SetParent(transform,false);
+        if(Application.isPlaying || !Application.isBatchMode) return false;
+        var person=new GameObject("Test passenger").transform;
+        person.SetParent(transform,false);
+        person.localPosition=Platform(2);
+        var lens=new GameObject("Camera mount").transform;
+        lens.SetParent(person,false);
+        bool Stand(Vector3 p) { person.position=p; return true; }
         void Sample(double time,bool act)
         {
             clock=time;
             Move();
-            Observe(false,false,act);
+            Ride(person,lens,Stand,act);
         }
         Sample(137,true);
-        if(!rider.OnBoard || car.Stop!=2) return false;
-        Vector3 first=observer.transform.localPosition;
+        if(!Riding || car.Stop!=2) return false;
+        Vector3 first=lens.position;
         Sample(138,true);
-        if(!rider.OnBoard) return false;
+        if(!Riding) return false;
         Sample(180,true);
-        if(!rider.OnBoard || car.Stop!=-1 || Vector3.Distance(first,observer.transform.localPosition)<100 ||
-            Vector3.Distance(cars[0].transform.localPosition,observer.transform.localPosition)>6) return false;
+        if(!Riding || car.Stop!=-1 || Vector3.Distance(first,lens.position)<100 ||
+            Vector3.Distance(cars[0].transform.position,lens.position)>6) return false;
         Sample(210,true);
-        if(rider.OnBoard || station!=3 || car.Stop!=3) return false;
-        var last=observer.transform.localPosition;
+        if(Riding || station!=3 || car.Stop!=3) return false;
+        var last=lens.position;
         Sample(250,false);
-        return Vector3.Distance(last,observer.transform.localPosition)<.01f &&
-            Vector3.Distance(last,cars[0].transform.localPosition)>50;
+        return Vector3.Distance(last,lens.position)<.01f && Vector3.Distance(last,cars[0].transform.position)>50;
     }
 #endif
 
     void OnGUI()
     {
-        if(!observer || !observer.enabled) return;
-        string place=rider.OnBoard?"Riding • B exits at next stop":view==0?model.rail.Names[station]+" • B boards during dwell":
-            view==1?"West jetty • B collects parcel":view==2?"Lantern Quay • B delivers parcel":"Bathing Lawn";
-        GUI.Box(new Rect(10,Screen.height-80,570,70),place+"   |   Tram • "+Stop+
-            "\nF6 return to flight    F7 platforms    F8 dock / market / baths / platform"+
-            (parcel?"\nCarrying parcel":delivered?"\nParcel delivered":""));
+        if(hintFrame!=Time.frameCount || hint==null) return;
+        GUI.Box(new Rect(10,10,580,55),hint+"\nTram • "+Stop+
+            (parcel?"   Carrying parcel":delivered?"   Parcel delivered":""));
     }
 
     void OnDestroy()=>model?.Release();

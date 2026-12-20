@@ -2,7 +2,7 @@
 import gzip,struct,math,collections
 from pathlib import Path
 def asset(k):return Path('Assets/Resources/Harbor'+k+'.bytes').read_bytes()
-views={'start':(488,81,32),'quay':(536,143,2.5),'baths':(185,182.3,3.07),'car':(536,276,2.39)}
+views={'start':(522,117,2.215),'quay':(536,143,2.5),'baths':(185,182.3,3.07),'car':(536,276,2.39)}
 def point(x,s,h):
     return (x,(4000-h)*math.sin((81-s)/4000),(4000-h)*math.cos((81-s)/4000))
 def near(v,p,r):return math.dist(point(*v),point(*p))<r

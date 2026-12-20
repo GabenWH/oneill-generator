@@ -20,6 +20,7 @@ public sealed class HarborRail
     {
         public bool OnBoard { get; private set; }
         int boarded=-1;
+        public bool CanLeave(Pose car)=>OnBoard && car.Stop>=0 && car.Stop!=boarded;
         public bool Act(Pose car,float metres)
         {
             if(car.Stop<0 || (OnBoard ? car.Stop==boarded : metres>=8)) return false;

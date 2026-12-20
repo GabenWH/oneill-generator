@@ -41,3 +41,21 @@ plan.gardenEdits=new[]{new HarborPlan.GardenEdit{slot=4,inland=.2f}};
 if(plan.Error(4000,32000,3)!=null)throw new Exception("valid garden");
 plan.gardenEdits=new[]{plan.gardenEdits[0],plan.gardenEdits[0]};
 if(plan.Error(4000,32000,3)==null)throw new Exception("duplicate garden");
+foreach(float angle in new[]{30f,150f,270f,390f})
+foreach(float yaw in new[]{0f,45f,90f,180f,270f})
+{
+    float a=angle*MathF.PI/180,b=yaw*MathF.PI/180;
+    var up=new System.Numerics.Vector3(-MathF.Cos(a),-MathF.Sin(a),0);
+    var across=new System.Numerics.Vector3(-MathF.Sin(a),MathF.Cos(a),0);
+    var along=System.Numerics.Vector3.UnitZ;
+    var forward=across*MathF.Sin(b)+along*MathF.Cos(b);
+    var right=across*MathF.Cos(b)-along*MathF.Sin(b);
+    foreach(char key in "wasd"){
+        var v=HarborStride.Step(up,forward,key=='w',key=='a',key=='s',key=='d',1/60f);
+        var expected=key=='w'?forward:key=='s'?-forward:key=='d'?right:-right;
+        if((v*60-expected*3.4f).Length()>.001f)throw new Exception($"stride {angle}/{yaw}/{key}");
+    }
+}
+if(HarborStride.Support(-.1f,0,1)||HarborStride.Support(.5f,.3f,1)||HarborStride.Support(.5f,0,.1f)
+   || !HarborStride.Support(.31f,-.25f,.99f))throw new Exception("support");
+Console.WriteLine("Passed 80 W/A/S/D steps, slopes, shoreline and step limits");

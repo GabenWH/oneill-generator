@@ -155,6 +155,18 @@ public class WorldBootstrap : MonoBehaviour
         }
         var floating = new GameObject("Floating Origin").AddComponent<FloatingOrigin>();
         floating.player = drone.transform;
+        if (island && island.startAboveLanding)
+        {
+            var boarding = worldObject.AddComponent<HarborBoarding>();
+            if (boarding.Park(world, drone, camera, floating))
+            {
+                Debug.Log("[Harbor] Landed start. Walk to the drone, F to board, Space to take off.");
+                return;
+            }
+            boarding.enabled = false;
+            Destroy(boarding);
+            Debug.LogWarning("[Harbor] No verified dry parking surface or compatible hull; using legacy launch.");
+        }
         Debug.Log("O'NEILL CYLINDER READY — solid terrain and custom VWater.\n" +
             "WASD: movement | Space/C: vertical | Mouse: pitch/yaw | Q/E: roll | Shift: boost | Escape: release mouse");
     }

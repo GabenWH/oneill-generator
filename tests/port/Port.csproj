@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
-<ItemGroup><Compile Include="../../Assets/Scripts/HarborRail.cs"/><Compile Include="../../Assets/Scripts/HarborPlan.cs"/></ItemGroup>
+<ItemGroup><Compile Include="../../Assets/Scripts/HarborRail.cs"/><Compile Include="../../Assets/Scripts/HarborPlan.cs"/><Compile Include="../../Assets/Scripts/HarborStride.cs"/></ItemGroup>
 </Project>

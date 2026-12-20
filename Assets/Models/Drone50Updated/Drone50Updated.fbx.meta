@@ -14,6 +14,7 @@ ModelImporter:
     useFileUnits: 1
     useFileScale: 1
     preserveHierarchy: 1
+    isReadable: 1
   importAnimation: 0
   userData: Updated 50-wide Blender source; evaluated geometry roundtrip verified.
   assetBundleName: 

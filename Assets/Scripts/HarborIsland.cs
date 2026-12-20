@@ -5,6 +5,7 @@ using UnityEngine;
 public sealed class HarborIsland : MonoBehaviour
 {
     public HarborPlan plan = new HarborPlan();
+    [InspectorName("Start Landed at Harbor")]
     public bool startAboveLanding = true;
     public CylinderDesign Design => transform.parent ? transform.parent.GetComponent<CylinderDesign>() : null;
     public string Problem => !Design ? "Parent the island directly to a cylinder." :

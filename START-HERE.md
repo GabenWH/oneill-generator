@@ -19,3 +19,13 @@ Land, craft, glass and water share cylinder sunlight occlusion. Transparent wate
 The scene directly references the prepared assets. The explicit `Tools > O’Neill > Prepare Updated Drone and Materials` command rebuilds the prepared drone/material assets if needed; it does not edit an open scene.
 
 Validation used a temporary project copy: native Unity C# compilation, chunk/neighbor/coordinate assertions, actual FBX import, moving and floating Play tests, custom shader rendering on GTX 1070/OpenGL, and GPU readback of fan-driven displacement and foam. Player builds and other graphics APIs were not tested. Details: `docs/superpowers/plans/2026-11-03-cylinder-integration.md` and `docs/superpowers/plans/2026-11-04-water-surface-physics.md`.
+
+## Lunar orbit in the flight scene
+
+`SampleScene` is also build index 0. Press Play and look through the glass while flying. The Sun starts over a window at 210° around the cylinder. The Moon starts behind the opposite land band. After about 21 seconds the Moon faces a window and the Sun faces land, as measured from the axis. Actual shadows at the drone depend on terrain and position.
+
+The sky adapts the runtime math and shader from `codex/lunar-orbit-sun-spin` at `5307902`. The default is a circular orbit 100 km above a smooth Moon inclined at 20° to the lunar equator, with a fixed inertial Sun. The orbit takes 117.77 minutes at normal game speed. The Moon has a neutral fallback albedo. The original star panorama rotates with the inertial sky. The 126.87-second spin comes from the world's positive Z angular velocity. Only the sky and Sun receive the inverse spin. The drone, water and cylinder stay in their existing local frame.
+
+In Play Mode select **ONeillWorld** and change **Simulation Seconds** to about 3533 for a total eclipse or 7066 for daylight again. The camera position determines eclipse coverage for the single directional Sun across the habitat. The ambient night level and phase-dependent Moon fill are artistic controls. Neither changes physical distances, disc sizes or direct shadowing.
+
+With real-time shadows enabled, run **Tools → O'Neill → Check lunar lighting in Play Mode** after startup. It renders the flight camera at four times, checks orbit closure, glass and land transmission, shadow state, ambient dimming and daylight recovery, then restores the clock. Inspect the rendered appearance separately.

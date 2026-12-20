@@ -7,6 +7,9 @@ public class WorldBootstrap : MonoBehaviour
     [Min(1f)] public float radius = 4000f;
     [Min(1f)] public float length = 32000f;
     [Min(1)] public int landStripes = 3;
+    [Header("Lunar sky")]
+    public Shader lunarSkyShader;
+    public Texture2D starfield;
     [Header("Custom Drone")]
     public GameObject dronePrefab;
     public float droneStartRadius = 1000f;
@@ -98,6 +101,16 @@ public class WorldBootstrap : MonoBehaviour
         RenderSettings.ambientSkyColor = new Color(.45f, .55f, .65f);
         RenderSettings.ambientEquatorColor = new Color(.30f, .35f, .30f);
         RenderSettings.ambientGroundColor = new Color(.12f, .12f, .12f);
+
+        if (lunarSkyShader != null)
+        {
+            var orbit = worldObject.AddComponent<GraceLunarOrbit.LunarOrbitSky>();
+            orbit.world = world;
+            orbit.habitatCamera = camera;
+            orbit.sunlight = sun;
+            orbit.skyShader = lunarSkyShader;
+            orbit.starfield = starfield;
+        }
 
         if (runtimeWaterMaterial != null)
         {

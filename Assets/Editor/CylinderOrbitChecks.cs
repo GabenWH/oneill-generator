@@ -1,0 +1,71 @@
+using System;
+using GraceLunarOrbit;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+public static class CylinderOrbitChecks
+{
+    [MenuItem("Tools/O'Neill/Check lunar lighting in Play Mode")]
+    public static void Run()
+    {
+        Require(Application.isPlaying && SceneManager.GetActiveScene().path == "Assets/Scenes/SampleScene.unity",
+            "Open SampleScene and press Play first.");
+        var orbit = UnityEngine.Object.FindObjectOfType<LunarOrbitSky>();
+        Require(orbit && orbit.enabled && orbit.habitatCamera == Camera.main, "Flight camera binding");
+        var sun = orbit.sunlight;
+        var shadows = sun.GetComponent<CylinderSunShadows>();
+        Require(shadows && shadows.sun == sun && RenderSettings.sun == sun, "Shared Sun");
+        Require(RenderSettings.skybox.shader == orbit.skyShader && orbit.skyShader.isSupported, "Sky shader");
+        Require(sun.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable &&
+            QualitySettings.shadowDistance > 0, "Enable real-time shadows for this check.");
+        var world = orbit.world.transform;
+        var localCamera = world.InverseTransformPoint(orbit.habitatCamera.transform.position);
+        double original = orbit.simulationSeconds;
+        Func<double, float> Sample = seconds =>
+        {
+            orbit.simulationSeconds = seconds;
+            orbit.ApplyPose();
+            orbit.habitatCamera.Render(); // exercise real pre-cull shadow refresh
+            Vector3 direction = -sun.transform.forward;
+            Vector3 disc = RenderSettings.skybox.GetVector("_SunDirection");
+            Require(Vector3.Dot(disc, direction) > .99999f, "Disc and directional light disagree");
+            if (sun.intensity > 0)
+            {
+                Vector3 published = Shader.GetGlobalVector("_CylinderShadowSunDirection");
+                Require(Vector3.Dot(direction, published) > .99999f, "Stale shadow direction");
+                Require(sun.GetCommandBuffers(LightEvent.AfterShadowMap).Length > 0, "Missing atlas capture");
+            }
+            return shadows.HousingTransmission(world.position, direction);
+        };
+        try
+        {
+            Require(Sample(0) > .9f && sun.intensity > 1f, "Initial sunlight through glass");
+            Vector3 start = orbit.StationPositionKm;
+            Color day = RenderSettings.ambientSkyColor;
+            Require(Sample(Math.PI / (3 * orbit.world.AngularVelocity)) == 0, "Land after 60 degrees of spin");
+            Sample(orbit.OrbitPeriodSeconds / 2);
+            Require((start + orbit.StationPositionKm).magnitude < .01f, "Opposite orbital position");
+            Require(sun.intensity == 0 && Shader.GetGlobalFloat("_CylinderHousingAvailable") == 0 &&
+                sun.GetCommandBuffers(LightEvent.AfterShadowMap).Length == 0, "Eclipse shadow shutdown");
+            Require(RenderSettings.ambientSkyColor.maxColorComponent < day.maxColorComponent, "Night ambient");
+            Sample(orbit.OrbitPeriodSeconds);
+            Require((start - orbit.StationPositionKm).magnitude < .01f && sun.intensity > 1f, "Daylight recovery");
+            Require((world.InverseTransformPoint(orbit.habitatCamera.transform.position) - localCamera).magnitude < .001f,
+                "Orbit moved the flight camera relative to the cylinder");
+            Debug.Log("SampleScene lunar orbit, glass/land transmission, eclipse and Sun recovery passed.");
+        }
+        finally
+        {
+            orbit.simulationSeconds = original;
+            orbit.ApplyPose();
+            shadows.Refresh();
+        }
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+}

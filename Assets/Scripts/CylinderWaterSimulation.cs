@@ -41,6 +41,7 @@ public class CylinderWaterSimulation : MonoBehaviour
     private GameObject detailObject;
     private int waterKernel, offsetKernel;
     private bool initialized;
+    public bool TerrainReady => initialized && terrainHeightMap && terrainHeightSamples != null;
     private float lastAngle, unwrappedAngle;
     private readonly VWaterSimulationClock clock = new VWaterSimulationClock();
     private readonly Vector4[] flowPositions = new Vector4[4], skimPositions = new Vector4[4], skimVelocities = new Vector4[4];

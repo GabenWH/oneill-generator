@@ -8,6 +8,7 @@ public sealed class HarborIsland : MonoBehaviour
     public bool startAboveLanding = true;
     public CylinderDesign Design => transform.parent ? transform.parent.GetComponent<CylinderDesign>() : null;
     public string Problem => !Design ? "Parent the island directly to a cylinder." :
+        plan == null ? "The serialized island plan is missing." :
         plan.Error(Design.radius, Design.length, Design.landStripes);
 
     public static Vector3 Point(HarborPlan p,float radius,float length,float x,float h,float z)

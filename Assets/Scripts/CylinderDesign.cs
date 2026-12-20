@@ -19,16 +19,35 @@ public sealed class CylinderDesign : MonoBehaviour
 
     public float OuterRadius => radius + Mathf.Max(terrainDepth, terrainAmplitude + glassThickness);
 
-    public void Configure(ONeillWorld world)
+    // Bootstrap runs in the parent Moon's Awake. Child OnEnable may still be
+    // pending, so resolve the authored hierarchy and switches explicitly.
+    public string ResolveHarbor(out HarborIsland island)
     {
-        var island=GetComponentInChildren<HarborIsland>();
-        world.harbor=island && island.isActiveAndEnabled && island.Problem==null ? island.plan : null;
+        island = null;
+        var children = GetComponentsInChildren<HarborIsland>(true);
+        if (children.Length > 1) return $"Only one Harbor Island is supported on {name}.";
+        if (children.Length == 0) return null;
+        var child = children[0];
+        if (child.Design != this) return $"Parent Harbor Island directly to {name}.";
+        if (!enabled || !gameObject.activeSelf || !child.enabled || !child.gameObject.activeSelf) return null;
+        string problem = child.Problem;
+        if (problem != null) return $"{name} / {child.name}: {problem}";
+        island = child;
+        return null;
+    }
+
+    public HarborIsland Configure(ONeillWorld world)
+    {
+        string problem = ResolveHarbor(out var island);
+        if (problem != null) throw new InvalidOperationException(problem);
+        world.harbor = island ? island.plan : null;
         world.radius = radius;
         world.length = length;
         world.terrainAmplitude = terrainAmplitude;
         world.terrainDepth = terrainDepth;
         world.glassThickness = glassThickness;
         world.surfaceGravity = surfaceGravity;
+        return island;
     }
 
     public Matrix4x4 CapPose(int sign) => Matrix4x4.TRS(Vector3.forward * (sign * length / 2),

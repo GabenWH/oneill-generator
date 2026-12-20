@@ -16,6 +16,14 @@ These Blender 4.3.2 renders use the generator's actual triangles, prop placement
 5. Run **Tools → O'Neill → Check harbor entry** after startup. Expect HARBOR_ENTRY_PASS, two mesh colliders, a wet landing approach and dry plaza, and hits along the landing-to-bluff path. On the active Cylinder Chunks component choose **Regenerate World** twice and rerun the check after one frame. Expect one Harbor Beach under Generated Cylinder. Stop, choose another flight cylinder with no island and Play. Expect no HarborView and no extra island renderers. Run the existing flight owner check.
 6. Profile renderer counts and GPU time in the target Unity project. The numbers below are static mesh counts, not Frame Debugger draws, visible pixel measurements or timing results.
 
+## Diagnosing a missing town
+
+Stop and restart Play after updating. A running world retains the plan it received at startup. **Regenerate World** rebuilds the active world from that plan. It does not change the flight target or bind a new layout.
+
+The default Console line starts with `[Harbor] Flight cylinder Cylinder A, island Harbor Island`. Expect the drone at local Z 15,064 m and radial distance 3,968 m before the floating-origin shift. The view lives under **ONeillWorld → Cylinder Chunks → Generated Cylinder → Harbor Beach**. Building chunks, the harbor and the caps is synchronous. A missing plan will not resolve by waiting. The landing checkbox changes launch position only.
+
+If the check names a different flight cylinder and lists Cylinder A as the island host, choose A on Moon before Play. If Cylinder A has an enabled island but no runtime plan, capture the startup line and the first Console error. If the check names an incomplete generation stage, inspect the first exception from that stage. A missing or duplicate view always fails the check.
+
 ## Additional active-cylinder geometry
 
 | Mesh group | Unique triangles | Placed triangles | Renderers |
@@ -46,12 +54,14 @@ The packed static vertex-color snapshot preserves source triangle counts. Run Bl
 
 ## Repeatable verification
 
-From the root in a disposable worktree, use .NET 8 and Python 3. The Blender command is optional. The last command requires Unity.
+From the root in a disposable worktree, use .NET 8 and Python 3. The Blender command is optional. The last two commands require Unity.
 
     python tests/harbor/check.py
+    python tests/harbor/startup.py
     dotnet run --project tests/harbor -- /tmp/harbor.bin
     dotnet run --project tests/vwater-original-unity/syntax -- $(find Assets -name '*.cs')
     blender -b -t 6 -P tools/harbor/review.py -- /tmp/harbor.bin /tmp/harbor.png
+    Unity -batchmode -nographics -quit -projectPath "$PWD" -executeMethod HarborChecks.Binding -logFile -
     Unity -batchmode -nographics -quit -projectPath "$PWD" -executeMethod HarborChecks.Persistence -logFile -
 
-The standalone harness checks reproducibility, land versus glass, cap margin, radial coordinates, wet/dry samples, route grade under 8.1% across 13 parameter sets and maximum cross-cylinder edge span. The Python check reads the prop pack, scene and integration hooks. Neither exercises Unity. The batch check should log HARBOR_PERSISTENCE_PASS after Undo/Redo and reopening a temporary two-island scene. Run the Play entry check separately with graphics.
+The standalone harness checks reproducibility, land versus glass, cap margin, radial coordinates, wet/dry samples, route grade under 8.1% across 13 parameter sets and maximum cross-cylinder edge span. The Python check reads the prop pack, scene and integration hooks. Neither exercises Unity. The binding check should log HARBOR_BINDING_PASS after testing opt-outs, placement and three builds. The persistence check should log HARBOR_PERSISTENCE_PASS after Undo/Redo and reopening a temporary two-island scene. Run the Play entry check separately with graphics.

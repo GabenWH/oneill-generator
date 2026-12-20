@@ -21,6 +21,8 @@ public class CylinderChunkManager : MonoBehaviour
     public Color midColor;
     public Color highColor;
     private GameObject generatedRoot;
+    public GameObject GeneratedRoot => generatedRoot;
+    public string GenerationStage { get; private set; } = "not started";
 
     private void Start()
     {
@@ -48,6 +50,7 @@ public class CylinderChunkManager : MonoBehaviour
     {
         if (world == null) world = FindObjectOfType<ONeillWorld>();
         if (world == null) { Debug.LogError("Cylinder chunk manager needs a world.", this); return; }
+        GenerationStage = "building terrain and water chunks";
         landStripes = Mathf.Max(1, landStripes);
         int sectors = landStripes * 2;
         angularChunks = Mathf.Max(sectors, Mathf.CeilToInt(angularChunks / (float)sectors) * sectors);
@@ -77,7 +80,9 @@ public class CylinderChunkManager : MonoBehaviour
                         angularResolution, longitudinalResolution, ChunkEdges.None);
                 }
             }
+        GenerationStage = "building harbor meshes";
         HarborView.Build(generatedRoot.transform,world);
+        GenerationStage = "building end caps";
         if (design && design.endCapPrefab)
         {
             // Copy only static geometry. Keep nested transforms, including
@@ -90,10 +95,13 @@ public class CylinderChunkManager : MonoBehaviour
                 cap.localRotation = pose.rotation;
                 cap.localScale = pose.lossyScale;
             }
-            return;
         }
-        CreateEndCap("EndCap_A", world.length * .5f, false);
-        CreateEndCap("EndCap_B", -world.length * .5f, true);
+        else
+        {
+            CreateEndCap("EndCap_A", world.length * .5f, false);
+            CreateEndCap("EndCap_B", -world.length * .5f, true);
+        }
+        GenerationStage = "complete";
     }
 
     static Transform CopyGeometry(Transform source, Transform parent)

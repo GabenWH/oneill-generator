@@ -41,7 +41,10 @@ public class WorldBootstrap : MonoBehaviour
         var design = moon.flightCylinder;
         var worldObject = new GameObject("ONeillWorld");
         var world = worldObject.AddComponent<ONeillWorld>();
-        design.Configure(world);
+        var island = design.Configure(world);
+        Debug.Log($"[Harbor] Flight cylinder {design.name}, island " +
+            (island ? $"{island.name}, inset {island.plan.inset} m, landing launch {island.startAboveLanding}"
+                    : "absent or disabled. Using central launch."), design);
         var chunksObject = new GameObject("Cylinder Chunks");
         chunksObject.transform.SetParent(world.transform, false);
         var manager = chunksObject.AddComponent<CylinderChunkManager>();
@@ -74,7 +77,7 @@ public class WorldBootstrap : MonoBehaviour
             (world.radius - groundHeight - droneSurfaceClearance));
         // Fly along the habitat; the model's +Y and fans point inward.
         drone.transform.rotation = Quaternion.LookRotation(Vector3.forward, -outward);
-        if (world.harbor!=null && design.GetComponentInChildren<HarborIsland>().startAboveLanding)
+        if (island && island.startAboveLanding)
         {
             var start=HarborIsland.Point(world.harbor,world.WaterRadius,world.length,world.harbor.landingX,32,-156);
             drone.transform.position=world.transform.TransformPoint(start);

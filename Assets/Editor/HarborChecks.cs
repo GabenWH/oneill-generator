@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using Object=UnityEngine.Object;
@@ -10,6 +11,54 @@ public static class HarborChecks
     static void Require(bool ok,string why)
     {
         if (!ok) throw new InvalidOperationException(why);
+    }
+
+    // Exercise the real authoring data without relying on Play-mode OnEnable.
+    // Run in a disposable batch worktree only. No scene is saved.
+    public static void Binding()
+    {
+        Require(Application.isBatchMode && !Application.isPlaying,"Use a clean disposable batch checkout");
+        EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
+        var moon=Object.FindObjectOfType<Moon>();
+        Require(moon && moon.ValidateLayout()==null && moon.flightCylinder.name=="Cylinder A","Default flight setup");
+        var target=moon.flightCylinder;
+        var island=target.GetComponentInChildren<HarborIsland>(true);
+        Require(island && island.startAboveLanding && island.Problem==null,"Default landing island");
+        var root=new GameObject("Temporary binding check");
+        try
+        {
+            var world=root.AddComponent<ONeillWorld>();
+            island.enabled=false;
+            Require(!target.Configure(world) && world.harbor==null,"Disabled component must opt out");
+            island.enabled=true;
+            island.gameObject.SetActive(false);
+            Require(!target.Configure(world) && world.harbor==null,"Inactive island must opt out");
+            island.gameObject.SetActive(true);
+            Require(target.Configure(world)==island && world.harbor==island.plan,"Saved island binding");
+            var p=world.harbor;
+            var launch=HarborIsland.Point(p,world.WaterRadius,world.length,p.landingX,32,-156);
+            Require(Mathf.Abs(launch.z-15064)<.01f &&
+                Mathf.Abs(new Vector2(launch.x,launch.y).magnitude-3968)<.01f,"Landing launch");
+            var manager=root.AddComponent<CylinderChunkManager>();
+            manager.world=world;
+            manager.design=target;
+            manager.endCaps=target.endCaps;
+            manager.landStripes=target.landStripes;
+            var source=moon.GetComponent<WorldBootstrap>();
+            manager.landMaterial=source.landMaterial;
+            manager.glassMaterial=source.windowMaterial;
+            manager.waterMaterial=source.waterMaterial;
+            for(int generation=0;generation<3;generation++)
+            {
+                manager.GenerateWorld();
+                var towns=root.GetComponentsInChildren<HarborView>(true);
+                Require(manager.GenerationStage=="complete" && towns.Length==1 &&
+                    towns[0].transform.parent==manager.GeneratedRoot.transform &&
+                    towns[0].GetComponentsInChildren<MeshCollider>().Length==2,"Harbor regeneration "+generation);
+            }
+            Debug.Log("HARBOR_BINDING_PASS");
+        }
+        finally { Object.DestroyImmediate(root); }
     }
 
     public static void Persistence()
@@ -49,16 +98,67 @@ public static class HarborChecks
     [MenuItem("Tools/O'Neill/Check harbor entry")]
     public static void Entry()
     {
-        Require(Application.isPlaying,"Play the default saved layout");
-        var view=Object.FindObjectsOfType<HarborView>().Single();
-        var world=view.GetComponentInParent<ONeillWorld>();
+        var scene=SceneManager.GetActiveScene();
+        Require(Application.isPlaying,"Harbor entry requires Play Mode.");
+        Require(scene.path=="Assets/Scenes/SampleScene.unity",
+            $"Active scene '{scene.path}'. Open Assets/Scenes/SampleScene.unity before Play.");
+        T[] InScene<T>() where T:Component => Object.FindObjectsOfType<T>(true)
+            .Where(x=>x.gameObject.scene==scene).ToArray();
+
+        var moons=InScene<Moon>();
+        Require(moons.Length==1,$"Expected one saved Moon in {scene.path}, found {moons.Length}. Check scene version and missing scripts.");
+        var moon=moons[0];
+        var bootstrap=moon.GetComponent<WorldBootstrap>();
+        Require(bootstrap && bootstrap.isActiveAndEnabled,"Moon has no active WorldBootstrap. Check its GameObject and component.");
+        Require(Object.FindObjectsOfType<WorldBootstrap>().Length==1,"Multiple active bootstraps. Check additive scenes.");
+        var target=moon.flightCylinder;
+        Require(target,"Moon.flightCylinder is unassigned or failed to deserialize. Select Cylinder A before Play.");
+        string label=$"Flight target '{target.name}'";
+        Require(target.enabled && target.gameObject.activeInHierarchy,$"{label} is disabled or inactive.");
+        Require(moon.cylinders!=null && moon.cylinders.Exists(e=>e!=null && e.cylinder==target),
+            $"{label} has no saved Moon entry. Check the cylinder reference.");
+        Require(moon.cylinders.Exists(e=>e!=null && e.cylinder==target && e.spawn),
+            $"{label} has Spawn unchecked.");
+        string problem=moon.ValidateLayout();
+        Require(problem==null,$"{label} failed Moon validation. {problem}");
+        var islands=target.GetComponentsInChildren<HarborIsland>(true);
+        if (islands.Length==0)
+        {
+            var hosts=InScene<HarborIsland>().Select(x=>x.Design ? x.Design.name : "unparented").ToArray();
+            int missing=target.GetComponentsInChildren<Transform>(true)
+                .Sum(t=>GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject));
+            throw new InvalidOperationException($"{label} has no HarborIsland component. Missing scripts below target: {missing}. "+
+                (hosts.Length>0 ? "Islands found on: "+string.Join(", ",hosts)+". Choose the island cylinder before Play."
+                                : "No island in this scene. Check the saved Harbor branch scene or add an island."));
+        }
+        var island=islands[0];
+        Require(island.gameObject.activeInHierarchy && island.enabled,
+            $"{label} / {island.name}: activeInHierarchy={island.gameObject.activeInHierarchy}, enabled={island.enabled}.");
+
+        var managers=InScene<CylinderChunkManager>();
+        Require(managers.Length==1,$"{label}: expected one runtime chunk manager, found {managers.Length}. Check the first WorldBootstrap.Awake error.");
+        var manager=managers[0];
+        Require(manager.design==target,$"{label} differs from the built cylinder '{(manager.design ? manager.design.name : "unassigned")}'. Stop Play and choose the target before restart.");
+        var world=manager.world;
+        Require(world && world.isActiveAndEnabled && manager.isActiveAndEnabled,$"{label}: inactive or unbound world/chunk manager.");
         var p=world.harbor;
-        Require(p!=null && view.GetComponentsInChildren<MeshCollider>().Length==2,"Active island collision");
+        Require(p!=null,$"{label}: enabled island but the runtime harbor plan is missing. Check the [Harbor] startup log. Restart Play to rebind before regenerating.");
+        Require(manager.GeneratedRoot && manager.GeneratedRoot.activeInHierarchy && manager.GenerationStage=="complete",
+            $"{label}: generation stage '{manager.GenerationStage}'. Check earlier chunk, harbor or end-cap errors.");
+        var views=InScene<HarborView>().Where(x=>x.isActiveAndEnabled).ToArray();
+        Require(views.Length==1,$"{label}: expected one active HarborView, found {views.Length}. "+
+            $"Total including inactive: {InScene<HarborView>().Length}. Generated Cylinder should contain Harbor Beach.");
+        var view=views[0];
+        Require(view.transform.parent==manager.GeneratedRoot.transform && view.GetComponentInParent<ONeillWorld>()==world,
+            $"{label}: Harbor Beach belongs to a different world or an old generation.");
+        Require(view.GetComponentsInChildren<MeshCollider>().Length==2,"Expected island terrain and street colliders.");
         var meshes=view.GetComponentsInChildren<MeshFilter>();
         int total=meshes.Sum(m=>m.sharedMesh.triangles.Length/3);
         int unique=meshes.Select(m=>m.sharedMesh).Distinct().Sum(m=>m.triangles.Length/3);
         Require(meshes.Length==20 && unique<40000 && total<50000,"Town budget");
         var water=world.GetComponent<CylinderWaterSimulation>();
+        Require(water && water.isActiveAndEnabled && water.TerrainReady,
+            $"{label}: water terrain grid unavailable. Check Bootstrap water material and initialization errors.");
         Physics.SyncTransforms();
         for(int z=-112;z<=66;z+=2)
         {

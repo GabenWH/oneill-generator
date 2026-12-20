@@ -115,7 +115,6 @@ public static class CylinderAssetSetup
         bootstrap.flowMap = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Water/Textures/flowNoise.tga");
         bootstrap.mistShader = Shader.Find("Grace/VWater/Cylinder Mist");
         bootstrap.downwashProfile = AssetDatabase.LoadAssetAtPath<Grace.VWaterOriginal.DownwashResponseProfile>("Assets/Water/DroneHeightResponse.asset");
-        bootstrap.landStripes = 3;
         EditorSceneManager.SaveScene(scene);
         Debug.Log("CYLINDER_ASSETS_PREPARED");
         EditorApplication.Exit(0);

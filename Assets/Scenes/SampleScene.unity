@@ -132,8 +132,9 @@ GameObject:
   m_Component:
   - component: {fileID: 1271953778}
   - component: {fileID: 1271953777}
+  - component: {fileID: 1271953779}
   m_Layer: 0
-  m_Name: Bootstrap
+  m_Name: Moon
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -151,9 +152,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6d7a1ec75443fa93b9f2e768068f29f0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 4000
-  length: 32000
-  landStripes: 3
   earthMap: {fileID: 2800000, guid: 428adfa854394a42a12b87a728998f29, type: 3}
   lunarColor: {fileID: 4900000, guid: c6aba19122ee55efa1a50c34ac2050da, type: 3}
   lunarElevation: {fileID: 4900000, guid: 2f2e0a2d2cd550de8eb4fcc33b91d104, type: 3}
@@ -186,9 +184,97 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1371953778}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1271953779
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1271953776}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fdb1deee6bc46b3aae551a8fe3e1b24, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  cylinders:
+  - cylinder: {fileID: 1371953777}
+    spawn: 1
+    altitudeMetres: 100000
+    inclinationDegrees: 20
+    nodeDegrees: 0
+    phaseDegrees: 210
+    attitudeDegrees: {x: 0, y: 0, z: 0}
+    spinPhaseDegrees: 0
+    closeMoon: 1
+    visualClearanceMetres: 4000
+  flightCylinder: {fileID: 1371953777}
+  directionToSunInertial: {x: -0.8660254, y: -0.5, z: 0.25}
+  nightAmbient: 0.18
+  moonFill: 0.04
+  startSeconds: 0
+  orbitShellShader: {fileID: 4800000, guid: 04806fc021464fa3a22e762ba7c20c11, type: 3}
+--- !u!1 &1371953776
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1371953778}
+  - component: {fileID: 1371953777}
+  m_Layer: 0
+  m_Name: Cylinder A
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1371953778
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1371953776}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1271953778}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1371953777
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1371953776}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b91c5c2fda64898b02bced8b9ac95f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  radius: 4000
+  length: 32000
+  landStripes: 3
+  terrainAmplitude: 250
+  terrainDepth: 300
+  glassThickness: 20
+  surfaceGravity: 9.81
+  endCaps:
+    riseFraction: 0.2
+    radialResolution: 48
+    white: {fileID: 0}
+    graphite: {fileID: 0}
+  endCapPrefab: {fileID: 0}
+  capReferenceRadius: 4000
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

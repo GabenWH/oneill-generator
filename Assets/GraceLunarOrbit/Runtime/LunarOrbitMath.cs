@@ -54,7 +54,12 @@ namespace GraceLunarOrbit
         // over the inclined orbit so that the apparent distance stays constant.
         public static double ProjectedExtent(double radius, double halfLength, double inclinationDegrees)
         {
-            double maxAxis = Math.Abs(Math.Sin(inclinationDegrees * Math.PI / 180));
+            return SweptExtent(radius, halfLength, Math.Cos(inclinationDegrees * Math.PI / 180));
+        }
+
+        public static double SweptExtent(double radius, double halfLength, double axisDotPlaneNormal)
+        {
+            double maxAxis = Math.Sqrt(Math.Max(0, 1 - axisDotPlaneNormal * axisDotPlaneNormal));
             double diagonal = Math.Sqrt(radius * radius + halfLength * halfLength);
             double axis = Math.Min(maxAxis, halfLength / diagonal);
             return radius * Math.Sqrt(1 - axis * axis) + halfLength * axis;

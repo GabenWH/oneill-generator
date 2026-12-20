@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 public class CylinderChunkManager : MonoBehaviour
 {
     public ONeillWorld world;
+    public CylinderDesign design;
     [Header("Chunking")]
     [Min(6)] public int angularChunks = 24;
     [Min(1)] public int longitudinalChunks = 16;
@@ -14,6 +15,7 @@ public class CylinderChunkManager : MonoBehaviour
     [Header("Materials")]
     public Material landMaterial;
     public Material glassMaterial;
+    public EndCapSettings endCaps = new EndCapSettings();
     public Material waterMaterial;
     public Color lowColor;
     public Color midColor;
@@ -75,8 +77,40 @@ public class CylinderChunkManager : MonoBehaviour
                         angularResolution, longitudinalResolution, ChunkEdges.None);
                 }
             }
+        if (design && design.endCapPrefab)
+        {
+            // Copy only static geometry. Keep nested transforms, including
+            // nonuniform scales, without activating scripts on the source.
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                var cap = CopyGeometry(design.endCapPrefab.transform, generatedRoot.transform);
+                var pose = design.CapPose(sign);
+                cap.localPosition = pose.GetColumn(3);
+                cap.localRotation = pose.rotation;
+                cap.localScale = pose.lossyScale;
+            }
+            return;
+        }
         CreateEndCap("EndCap_A", world.length * .5f, false);
         CreateEndCap("EndCap_B", -world.length * .5f, true);
+    }
+
+    static Transform CopyGeometry(Transform source, Transform parent)
+    {
+        var copy = new GameObject(source.name).transform;
+        copy.SetParent(parent, false);
+        copy.localPosition = source.localPosition;
+        copy.localRotation = source.localRotation;
+        copy.localScale = source.localScale;
+        var filter = source.GetComponent<MeshFilter>();
+        var renderer = source.GetComponent<MeshRenderer>();
+        if (filter && filter.sharedMesh && renderer && renderer.enabled)
+        {
+            copy.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            copy.gameObject.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+        }
+        foreach (Transform child in source) CopyGeometry(child, copy);
+        return copy;
     }
 
     private T CreateChunk<T>(string name, Material material) where T : CylinderChunk
@@ -102,6 +136,9 @@ public class CylinderChunkManager : MonoBehaviour
         var cap = go.AddComponent<CylinderEndCap>();
         go.GetComponent<MeshRenderer>().sharedMaterial = glassMaterial;
         go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-        cap.Generate(world.radius, 16, angularChunks * angularResolution, 100f, facesPositiveZ);
+        var options = endCaps ?? new EndCapSettings();
+        cap.Generate(world.radius, Mathf.Clamp(options.radialResolution, 16, 128),
+            angularChunks * angularResolution, world.radius * Mathf.Clamp(options.riseFraction, .05f, .5f),
+            facesPositiveZ, landStripes * 2, options, this);
     }
 }

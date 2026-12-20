@@ -18,3 +18,7 @@ for name in ["Moon", "CylinderDesign", "WorldBootstrap"]:
         assert guid in Path("Assets/Prefabs/Cylinder.prefab").read_text()
 assert "Generated Cylinder" not in scene
 print("PASS saved Moon, one flight reference, defaults and script GUIDs")
+assert "endCaps:" in scene and "riseFraction: 0.2" in scene
+assert "endCaps.AxialEnvelope(radius)" in Path("Assets/Scripts/CylinderDesign.cs").read_text()
+assert "new EndCapGeometry(" in Path("Assets/Scripts/OrbitShell.cs").read_text()
+print("PASS dome settings and shared factory bindings")

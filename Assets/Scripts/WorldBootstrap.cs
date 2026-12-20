@@ -3,10 +3,6 @@ using UnityEngine;
 
 public class WorldBootstrap : MonoBehaviour
 {
-    [Header("Cylinder")]
-    [Min(1f)] public float radius = 4000f;
-    [Min(1f)] public float length = 32000f;
-    [Min(1)] public int landStripes = 3;
     [Header("Lunar sky")]
     public Shader lunarSkyShader, lunarSurfaceShader;
     public TextAsset lunarColor, lunarElevation;
@@ -34,15 +30,20 @@ public class WorldBootstrap : MonoBehaviour
 
     private void BuildWorld()
     {
+        var moon = GetComponent<Moon>();
+        string problem = moon ? moon.ValidateLayout() : "Missing saved Moon.";
+        if (problem != null) { Debug.LogError(problem, this); return; }
+        var design = moon.flightCylinder;
         var worldObject = new GameObject("ONeillWorld");
         var world = worldObject.AddComponent<ONeillWorld>();
-        world.radius = radius;
-        world.length = length;
+        design.Configure(world);
         var chunksObject = new GameObject("Cylinder Chunks");
         chunksObject.transform.SetParent(world.transform, false);
         var manager = chunksObject.AddComponent<CylinderChunkManager>();
         manager.world = world;
-        manager.landStripes = landStripes;
+        manager.landStripes = design.landStripes;
+        manager.design = design;
+        manager.endCaps = design.endCaps;
         manager.landMaterial = landMaterial;
         manager.glassMaterial = windowMaterial;
         if (waterMaterial != null)
@@ -65,7 +66,7 @@ public class WorldBootstrap : MonoBehaviour
         Vector3 outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
         float groundHeight = Mathf.Max(world.SampleTerrainHeight(angle, 0f), world.seaLevel);
         drone.transform.position = world.transform.TransformPoint(outward *
-            (radius - groundHeight - droneSurfaceClearance));
+            (world.radius - groundHeight - droneSurfaceClearance));
         // Fly along the habitat; the model's +Y and fans point inward.
         drone.transform.rotation = Quaternion.LookRotation(Vector3.forward, -outward);
         var gravity = drone.GetComponent<CylinderGravity>();
@@ -108,6 +109,7 @@ public class WorldBootstrap : MonoBehaviour
         {
             var orbit = worldObject.AddComponent<GraceLunarOrbit.LunarOrbitSky>();
             orbit.world = world;
+            orbit.Bind(moon);
             orbit.habitatCamera = camera;
             orbit.sunlight = sun;
             orbit.skyShader = lunarSkyShader;
@@ -139,7 +141,7 @@ public class WorldBootstrap : MonoBehaviour
         }
         var floating = new GameObject("Floating Origin").AddComponent<FloatingOrigin>();
         floating.player = drone.transform;
-        Debug.Log("O'NEILL CYLINDER READY — 3 land/window pairs, solid terrain and custom VWater.\n" +
+        Debug.Log("O'NEILL CYLINDER READY — solid terrain and custom VWater.\n" +
             "WASD: movement | Space/C: vertical | Mouse: pitch/yaw | Q/E: roll | Shift: boost | Escape: release mouse");
     }
 

@@ -22,11 +22,13 @@ Validation used a temporary project copy: native Unity C# compilation, chunk/nei
 
 ## Lunar orbit in the flight scene
 
+To inspect the actual globe, press Play and choose **Tools → O'Neill → Pause and frame Moon in Scene view**. The command selects **ONeillWorld → Moon** and pauses the clock. Orbit it in Scene view, then unpause to fly again. Leave the LunarBody layer visible in Scene view. If manual clipping is enabled there, turn on Dynamic Clipping.
+
 See [Earth from the cylinder](docs/lunar-flight/README.md#earth-from-the-cylinder) for the opening viewing direction and occultation times.
 
 `SampleScene` is also build index 0. Press Play and look through the glass while flying. The Sun starts over a window at 210° around the cylinder. The Moon starts behind the opposite land band. After about 21 seconds the Moon faces a window and the Sun faces land, as measured from the axis. Actual shadows at the drone depend on terrain and position.
 
-The sky adapts the runtime math and shader from `codex/lunar-orbit-sun-spin` at `5307902`. The clock uses a provisional 100 km circular orbit inclined at 20° to the lunar equator, with a fixed inertial Sun. The orbit takes 117.77 minutes at normal game speed. The Moon uses [the earlier Moon Planet LROC and LOLA data](docs/lunar-flight/README.md). The original star panorama rotates with the inertial sky. The 126.87-second spin comes from the world's positive Z angular velocity. Only the sky and Sun receive the inverse spin. The drone, water and cylinder stay in their existing local frame.
+The sky adapts the runtime math and shader from `codex/lunar-orbit-sun-spin` at `5307902`. The clock uses a provisional 100 km circular orbit inclined at 20° to the lunar equator, with a fixed inertial Sun. The orbit takes 117.77 minutes at normal game speed. The Moon uses [the earlier Moon Planet LROC and LOLA data](docs/lunar-flight/README.md). The original star panorama rotates with the inertial sky. The 126.87-second spin comes from the world's positive Z angular velocity. The Moon, Sun and sky receive the inverse spin. The drone, water and cylinder stay in their existing local frame.
 
 **Close Moon** is enabled by default. The 4 km target is a visual gap measured from the nearest projected shell over the orbit. At 4.3 km outer radius, 32 km length and 20° inclination, the largest projection is 9.51 km, so the displayed center altitude is about 13.51 km. This gives a roughly 166° lunar diameter at the axis. This presentation makes no claim of orbital stability or clearance over real terrain. Disable **Close Moon** on **ONeillWorld** to use the clock's orbital distance. Disc, phase and eclipse coverage follow the visible Moon in both modes. The orbital period, gravity, flight and spin stay unchanged.
 

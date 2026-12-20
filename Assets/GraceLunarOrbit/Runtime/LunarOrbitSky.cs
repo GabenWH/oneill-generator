@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
+using OneillMoonPlanet;
 
 namespace GraceLunarOrbit
 {
@@ -69,8 +71,6 @@ namespace GraceLunarOrbit
         [Header("Close Moon presentation only")]
         [Tooltip("Minimum gap in metres from the projected outer shell to the smooth Moon. Disable for physical orbital distance.")]
         public bool closeMoon = true;
-        [Tooltip("Show a wider swath of the real Moon within its apparent limb. Disable for literal local surface sampling.")]
-        public bool showLunarGlobe = true;
         [Min(1)] public float visualClearanceMetres = 4000f;
 
         // Bound the shell's radial projection over every orbital phase. The
@@ -90,6 +90,14 @@ namespace GraceLunarOrbit
         public Vector3 StationPositionKm { get; private set; }
         public float SunVisibility { get; private set; }
 
+        public Shader surfaceShader;
+        public MeshRenderer MoonBody { get; private set; }
+        public Vector3 MoonFromCameraKm => (MoonBody.transform.position - habitatCamera.transform.position) / 1000f;
+        private Mesh globe;
+        private Material surface, scaledSurface;
+        private CommandBuffer scaledPass;
+        private int bodyMask;
+        private bool wasVisible;
         private Material sky, previousSky;
         private Light previousSun;
         private float dayIntensity;
@@ -110,9 +118,10 @@ namespace GraceLunarOrbit
 
         private void Initialize()
         {
-            if (!world || !habitatCamera || !sunlight || !skyShader || !skyShader.isSupported)
+            if (!surfaceShader || !surfaceShader.isSupported || LayerMask.NameToLayer("LunarBody") < 0 ||
+                !world || !habitatCamera || !sunlight || !skyShader || !skyShader.isSupported)
             {
-                Debug.LogError("Lunar sky requires the cylinder, flight camera, Sun and supported sky shader.", this);
+                Debug.LogError("Lunar sky requires the cylinder, flight camera, Sun and LunarBody layer and both supported shaders.", this);
                 enabled = false;
                 return;
             }
@@ -128,9 +137,7 @@ namespace GraceLunarOrbit
             if (earthMap) sky.SetTexture("_EarthMap", earthMap);
             albedo = LoadMap(lunarColor, 2048, 1024, TextureFormat.RGB24, false);
             elevation = LoadMap(lunarElevation, 1440, 720, TextureFormat.R16, true);
-            if (albedo) sky.SetTexture("_MoonMap", albedo);
-            if (elevation) sky.SetTexture("_Elevation", elevation);
-            sky.SetFloat("_MoonRadiusKm", (float)(LunarOrbitMath.MoonRadius / 1000));
+            CreateMoon();
             sky.SetFloat("_SunChord", (float)(2 * Math.Sin(SunRadiusRadians / 2)));
             RenderSettings.skybox = sky;
             RenderSettings.sun = sunlight;
@@ -145,7 +152,7 @@ namespace GraceLunarOrbit
 
         public void ApplyPose()
         {
-            if (!sky || !world || !habitatCamera || !sunlight) return;
+            if (!sky || !MoonBody || !world || !habitatCamera || !sunlight) return;
             double r = OrbitRadius;
             double orbit = LunarOrbitMath.Angle(initialOrbitDegrees * Math.PI / 180,
                 LunarOrbitMath.AngularSpeed(LunarOrbitMath.MoonMu, r), simulationSeconds);
@@ -160,7 +167,9 @@ namespace GraceLunarOrbit
             // Keep the orbit clock and SI trajectory independent of the sky.
             // Disc, phase and observer eclipse must all use the same visible limb.
             Vector3 visualStationKm = StationPositionKm * (float)(SkyDistanceMetres / r);
-            Vector3 moon = inertialToWorld * -visualStationKm - cameraOffsetKm;
+            // One actual body in the habitat metre frame, parented for rebases.
+            MoonBody.transform.position = world.transform.position - inertialToWorld * visualStationKm * 1000f;
+            Vector3 moon = MoonFromCameraKm;
             Vector3 sun = inertialToWorld * (directionToSunInertial.sqrMagnitude > 1e-6f
                 ? directionToSunInertial.normalized : Vector3.right);
 
@@ -185,21 +194,79 @@ namespace GraceLunarOrbit
             sky.SetFloat("_EarthSinRadius", earthMap ? 6371f / earth.magnitude : 0f);
             sky.SetFloat("_EarthTurns", (float)(LunarOrbitMath.Angle(0, 2 * Math.PI / 86164.1,
                 simulationSeconds) / (2 * Math.PI)));
-            sky.SetVector("_MoonCenterKm", moon);
-            sky.SetFloat("_GlobeProjection", showLunarGlobe ? 3f : 0f);
             sky.SetVector("_SunDirection", sun);
             sky.SetFloat("_SunVisibility", SunVisibility);
             Quaternion worldToInertial = Quaternion.Inverse(inertialToWorld);
             double lunarRotation = LunarOrbitMath.Angle(0, 2 * Math.PI / 2360591.5, simulationSeconds);
             // Choose an opening longitude over the near-side maria.
             Quaternion inertialToMoon = Quaternion.AngleAxis(175f + (float)(-lunarRotation * 180 / Math.PI), Vector3.forward);
-            sky.SetMatrix("_WorldToMoon", Matrix4x4.Rotate(inertialToMoon * worldToInertial));
+            // Original MoonTerrain uses +Y north and +Z east. Flight uses +Z north and -Y east.
+            Quaternion orientation = Quaternion.Inverse(inertialToMoon * worldToInertial)
+                * Quaternion.AngleAxis(90f, Vector3.right);
+            MoonBody.transform.rotation = orientation;
+            Vector3 localSun = Quaternion.Inverse(orientation) * sun;
+            surface.SetVector("_SunDir", localSun);
+            scaledSurface.SetVector("_SunDir", localSun);
+            PrepareFlightPass(habitatCamera);
             sky.SetMatrix("_WorldToInertial", Matrix4x4.Rotate(worldToInertial));
+        }
+
+        private void CreateMoon()
+        {
+            int layer = LayerMask.NameToLayer("LunarBody");
+            bodyMask = 1 << layer;
+            wasVisible = (habitatCamera.cullingMask & bodyMask) != 0;
+            habitatCamera.cullingMask &= ~bodyMask;
+
+            var body = new GameObject("Moon") { layer = layer };
+            body.transform.SetParent(world.transform, false);
+            body.transform.localScale = Vector3.one * 1000f;
+            globe = MoonTerrain.FlightGlobe();
+            body.AddComponent<MeshFilter>().sharedMesh = globe;
+            MoonBody = body.AddComponent<MeshRenderer>();
+            MoonBody.shadowCastingMode = ShadowCastingMode.Off;
+            MoonBody.receiveShadows = false;
+            MoonBody.lightProbeUsage = LightProbeUsage.Off;
+            MoonBody.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            surface = new Material(surfaceShader) { name = "LROC and LOLA (scene)" };
+            if (albedo) surface.SetTexture("_MainTex", albedo);
+            if (elevation) surface.SetTexture("_Elevation", elevation);
+            MoonBody.sharedMaterial = surface;
+            scaledSurface = new Material(surface) { name = "LROC and LOLA (flight)" };
+            scaledSurface.SetFloat("_Scaled", 1);
+            scaledSurface.SetFloat("_WriteDepth", 0);
+            scaledPass = new CommandBuffer { name = "Moon in camera-relative kilometres" };
+            habitatCamera.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, scaledPass);
+            Camera.onPreCull += PrepareFlightPass;
+        }
+
+        private void PrepareFlightPass(Camera camera)
+        {
+            if (camera != habitatCamera || scaledPass == null) return;
+            scaledPass.Clear();
+            if (!MoonBody || !MoonBody.enabled || !MoonBody.gameObject.activeInHierarchy) return;
+            // Same mesh and angular size, translated about the eye in km.
+            // No extra camera, scene proxy, colliders or changes to flight clip planes.
+            var matrix = Matrix4x4.TRS(camera.transform.position + MoonFromCameraKm,
+                MoonBody.transform.rotation, Vector3.one);
+            scaledPass.DrawMesh(globe, matrix, scaledSurface, 0, 0);
         }
 
         private void OnDisable()
         {
             if (!sky) return;
+            Camera.onPreCull -= PrepareFlightPass;
+            if (habitatCamera)
+            {
+                if (wasVisible) habitatCamera.cullingMask |= bodyMask;
+                habitatCamera.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha, scaledPass);
+            }
+            scaledPass?.Release();
+            scaledPass = null;
+            if (MoonBody) Destroy(MoonBody.gameObject);
+            if (surface) Destroy(surface);
+            if (scaledSurface) Destroy(scaledSurface);
+            if (globe) Destroy(globe);
             if (RenderSettings.skybox == sky)
             {
                 RenderSettings.skybox = previousSky;

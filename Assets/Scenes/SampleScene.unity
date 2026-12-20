@@ -157,6 +157,7 @@ MonoBehaviour:
   earthMap: {fileID: 2800000, guid: 428adfa854394a42a12b87a728998f29, type: 3}
   lunarColor: {fileID: 4900000, guid: c6aba19122ee55efa1a50c34ac2050da, type: 3}
   lunarElevation: {fileID: 4900000, guid: 2f2e0a2d2cd550de8eb4fcc33b91d104, type: 3}
+  lunarSurfaceShader: {fileID: 4800000, guid: 18b31464a6d95323a91cfadc89c1e053, type: 3}
   lunarSkyShader: {fileID: 4800000, guid: a98b98990dc277055bdd111bb316d1ab, type: 3}
   starfield: {fileID: 2800000, guid: 5d588f9b0ab88fc51a2beba8ff561a7e, type: 3}
   dronePrefab: {fileID: 1788875170153838777, guid: a2e814889061d155a85b68762758a97a, type: 3}

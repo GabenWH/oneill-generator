@@ -8,7 +8,7 @@ public class WorldBootstrap : MonoBehaviour
     [Min(1f)] public float length = 32000f;
     [Min(1)] public int landStripes = 3;
     [Header("Lunar sky")]
-    public Shader lunarSkyShader;
+    public Shader lunarSkyShader, lunarSurfaceShader;
     public TextAsset lunarColor, lunarElevation;
     public Texture2D starfield;
     public Texture2D earthMap;
@@ -111,6 +111,7 @@ public class WorldBootstrap : MonoBehaviour
             orbit.habitatCamera = camera;
             orbit.sunlight = sun;
             orbit.skyShader = lunarSkyShader;
+            orbit.surfaceShader = lunarSurfaceShader;
             orbit.lunarColor = lunarColor;
             orbit.lunarElevation = lunarElevation;
             orbit.starfield = starfield;

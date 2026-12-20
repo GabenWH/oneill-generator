@@ -29,3 +29,9 @@ shell = Path('Assets/Scripts/OrbitShell.cs').read_text()
 for forbidden in ("RenderSettings", "SetGlobal", "AddComponent", "Instantiate("):
     assert forbidden not in shell
 print("PASS passive shell isolation and flight exclusion wiring")
+editor = Path('Assets/Editor/MoonEditor.cs')
+assert editor.exists(), "missing authoring inspector"
+for hook in ('Undo.RegisterCreatedObjectUndo', 'PrefabUtility.InstantiatePrefab',
+             'Undo.undoRedoPerformed', 'SceneView.duringSceneGui', 'AssemblyReloadEvents.beforeAssemblyReload'):
+    assert hook in editor.read_text()
+print("PASS editor lifecycle and prefab hooks")

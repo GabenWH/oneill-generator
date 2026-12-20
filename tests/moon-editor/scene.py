@@ -22,3 +22,10 @@ assert "endCaps:" in scene and "riseFraction: 0.2" in scene
 assert "endCaps.AxialEnvelope(radius)" in Path("Assets/Scripts/CylinderDesign.cs").read_text()
 assert "new EndCapGeometry(" in Path("Assets/Scripts/OrbitShell.cs").read_text()
 print("PASS dome settings and shared factory bindings")
+sky = Path('Assets/GraceLunarOrbit/Runtime/LunarOrbitSky.cs').read_text()
+assert "entry.cylinder == FlightCylinder" in sky
+assert "DrawCompanions(camera)" in sky
+shell = Path('Assets/Scripts/OrbitShell.cs').read_text()
+for forbidden in ("RenderSettings", "SetGlobal", "AddComponent", "Instantiate("):
+    assert forbidden not in shell
+print("PASS passive shell isolation and flight exclusion wiring")

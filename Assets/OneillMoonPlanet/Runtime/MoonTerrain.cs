@@ -61,7 +61,11 @@ namespace OneillMoonPlanet
             var globe = new Mesh { name = "OneillMoonPlanet (km)",
                 indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             globe.CombineMeshes(faces, true, false);
-            foreach (var face in faces) UnityEngine.Object.Destroy(face.mesh);
+            foreach (var face in faces)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(face.mesh);
+                else UnityEngine.Object.DestroyImmediate(face.mesh);
+            }
             globe.RecalculateBounds();
             return globe;
         }

@@ -24,7 +24,7 @@ namespace GraceLunarOrbit
 
         // OneillMoonPlanet stores raw rows north first. Upload unchanged and
         // flip latitude in the shader. Only the LROC color data is sRGB.
-        private static Texture2D LoadMap(TextAsset source, int width, int height, TextureFormat format, bool linear)
+        public static Texture2D LoadMap(TextAsset source, int width, int height, TextureFormat format, bool linear)
         {
             int bytesPerPixel = format == TextureFormat.RGB24 ? 3 : 2; // R16
             int expected = width * height * bytesPerPixel;
@@ -56,7 +56,8 @@ namespace GraceLunarOrbit
             catch (Exception error) when (error is UnityException || error is ArgumentException ||
                                           error is InvalidOperationException)
             {
-                if (texture) Destroy(texture);
+                if (texture && Application.isPlaying) Destroy(texture);
+                else if (texture) DestroyImmediate(texture);
                 Debug.LogWarning($"Could not upload {source.name} ({format}): {error.Message}", source);
                 return null;
             }
@@ -73,11 +74,85 @@ namespace GraceLunarOrbit
         public bool closeMoon = true;
         [Min(1)] public float visualClearanceMetres = 4000f;
 
-        // Bound the shell's radial projection over every orbital phase. The
-        // maximum axial component in the inclined plane is |sin(inclination)|.
+        Moon layout;
+        Quaternion attitude = Quaternion.identity;
+        Quaternion plane = Quaternion.identity;
+        Quaternion inertialToWorld;
+        double extent;
+        float spinPhase;
+        public CylinderDesign FlightCylinder { get; private set; }
+        public int CompanionCount => companions.Count;
+        public int LastCompanionDraws { get; private set; }
+        sealed class Companion
+        {
+            public HabitatOrbit orbit;
+            public OrbitShell shell;
+            public double distance;
+            public Pose pose;
+        }
+        readonly System.Collections.Generic.List<Companion> companions =
+            new System.Collections.Generic.List<Companion>();
+        Material companionMaterial;
+
+        public void Bind(Moon moon)
+        {
+            layout = moon;
+            var entry = moon.Flight;
+            FlightCylinder = entry.cylinder;
+            altitudeMetres = entry.altitudeMetres;
+            inclinationDegrees = entry.inclinationDegrees;
+            initialOrbitDegrees = entry.phaseDegrees;
+            plane = entry.Plane;
+            attitude = entry.Attitude;
+            spinPhase = entry.spinPhaseDegrees;
+            extent = entry.Extent;
+            closeMoon = entry.closeMoon;
+            visualClearanceMetres = entry.visualClearanceMetres;
+            simulationSeconds = moon.startSeconds;
+            directionToSunInertial = moon.directionToSunInertial;
+            nightAmbient = moon.nightAmbient;
+            moonFill = moon.moonFill;
+        }
+
+        void BuildCompanions()
+        {
+            if (!layout) return;
+            foreach (var entry in layout.cylinders)
+            {
+                if (!entry.spawn || entry.cylinder == FlightCylinder) continue;
+                companions.Add(new Companion { orbit = entry, distance = entry.DisplayRadius,
+                    shell = new OrbitShell(entry.cylinder) });
+            }
+            if (companions.Count == 0) return;
+            companionMaterial = new Material(layout.orbitShellShader);
+            companionMaterial.SetFloat("_Scaled", 1);
+            companionMaterial.SetFloat("_WriteDepth", 0);
+        }
+
+        void DrawCompanions(Camera camera)
+        {
+            LastCompanionDraws = 0;
+            if (!companionMaterial) return;
+            Vector3 moon = MoonFromCameraKm;
+            companionMaterial.SetVector("_MoonKm", new Vector4(moon.x, moon.y, moon.z, MoonTerrain.RadiusKm));
+            companionMaterial.SetVector("_SunDir", -sunlight.transform.forward);
+            foreach (var c in companions)
+            {
+                var pose = c.orbit.Evaluate(simulationSeconds, c.distance);
+                c.pose = new Pose(moon + inertialToWorld * (pose.position * .001f), inertialToWorld * pose.rotation);
+            }
+            companions.Sort((a,b) => b.pose.position.sqrMagnitude.CompareTo(a.pose.position.sqrMagnitude));
+            foreach (var c in companions)
+            {
+                c.shell.Draw(Matrix4x4.TRS(camera.transform.position + c.pose.position,
+                    c.pose.rotation, Vector3.one * .001f), companionMaterial, scaledPass);
+                LastCompanionDraws++;
+            }
+        }
+
         public double SkyDistanceMetres => closeMoon
             ? LunarOrbitMath.MoonRadius + visualClearanceMetres +
-                LunarOrbitMath.ProjectedExtent(world.OuterRadius, world.length / 2, inclinationDegrees)
+                (layout ? extent : LunarOrbitMath.ProjectedExtent(world.OuterRadius, world.length / 2, inclinationDegrees))
             : OrbitRadius;
 
         [Header("Artistic ambient response")]
@@ -138,6 +213,7 @@ namespace GraceLunarOrbit
             albedo = LoadMap(lunarColor, 2048, 1024, TextureFormat.RGB24, false);
             elevation = LoadMap(lunarElevation, 1440, 720, TextureFormat.R16, true);
             CreateMoon();
+            BuildCompanions();
             sky.SetFloat("_SunChord", (float)(2 * Math.Sin(SunRadiusRadians / 2)));
             RenderSettings.skybox = sky;
             RenderSettings.sun = sunlight;
@@ -156,13 +232,11 @@ namespace GraceLunarOrbit
             double r = OrbitRadius;
             double orbit = LunarOrbitMath.Angle(initialOrbitDegrees * Math.PI / 180,
                 LunarOrbitMath.AngularSpeed(LunarOrbitMath.MoonMu, r), simulationSeconds);
-            StationPositionKm = Quaternion.AngleAxis(inclinationDegrees, Vector3.right) *
-                new Vector3((float)(LunarOrbitMath.OrbitX(r, orbit) / 1000),
-                            (float)(LunarOrbitMath.OrbitY(r, orbit) / 1000), 0);
-
-            double spin = LunarOrbitMath.Angle(0, world.AngularVelocity, simulationSeconds);
-            Quaternion inertialToWorld = world.transform.rotation *
-                Quaternion.AngleAxis((float)(-spin * 180 / Math.PI), Vector3.forward);
+            var orbitPlane = layout ? plane : Quaternion.AngleAxis(inclinationDegrees, Vector3.right);
+            StationPositionKm = HabitatOrbit.Position(orbitPlane, orbit, r / 1000);
+            double spin = LunarOrbitMath.Angle(spinPhase * Math.PI / 180, world.AngularVelocity, simulationSeconds);
+            inertialToWorld = world.transform.rotation *
+                Quaternion.AngleAxis((float)(-spin * 180 / Math.PI), Vector3.forward) * Quaternion.Inverse(attitude);
             Vector3 cameraOffsetKm = (habitatCamera.transform.position - world.transform.position) / 1000f;
             // Keep the orbit clock and SI trajectory independent of the sky.
             // Disc, phase and observer eclipse must all use the same visible limb.
@@ -250,6 +324,7 @@ namespace GraceLunarOrbit
             var matrix = Matrix4x4.TRS(camera.transform.position + MoonFromCameraKm,
                 MoonBody.transform.rotation, Vector3.one);
             scaledPass.DrawMesh(globe, matrix, scaledSurface, 0, 0);
+            DrawCompanions(camera);
         }
 
         private void OnDisable()
@@ -263,6 +338,9 @@ namespace GraceLunarOrbit
             }
             scaledPass?.Release();
             scaledPass = null;
+            foreach (var c in companions) c.shell.Release();
+            companions.Clear();
+            if (companionMaterial) Destroy(companionMaterial);
             if (MoonBody) Destroy(MoonBody.gameObject);
             if (surface) Destroy(surface);
             if (scaledSurface) Destroy(scaledSurface);

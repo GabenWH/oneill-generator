@@ -108,8 +108,12 @@ public class CylinderChunkManager : MonoBehaviour
         {
             copy.gameObject.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
             copy.gameObject.AddComponent<MeshRenderer>().sharedMaterials = renderer.sharedMaterials;
+            var collision = source.GetComponent<MeshCollider>();
+            if (collision && collision.enabled && collision.sharedMesh)
+                copy.gameObject.AddComponent<MeshCollider>().sharedMesh = collision.sharedMesh;
         }
-        foreach (Transform child in source) CopyGeometry(child, copy);
+        foreach (Transform child in source)
+            if (child.gameObject.activeSelf) CopyGeometry(child, copy);
         return copy;
     }
 

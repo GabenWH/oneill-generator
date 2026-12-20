@@ -43,6 +43,9 @@ public sealed class CylinderDesign : MonoBehaviour
         {
             var renderer = filter.GetComponent<MeshRenderer>();
             if (!renderer || !renderer.enabled || !filter.sharedMesh) continue;
+            bool visible = true;
+            for (var t = filter.transform; t != root; t = t.parent) visible &= t.gameObject.activeSelf;
+            if (!visible) continue;
             var child = root.worldToLocalMatrix * filter.transform.localToWorldMatrix;
             for (int side = -1; side <= 1; side += 2)
                 visit(filter, renderer, CapPose(side) * child);

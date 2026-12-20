@@ -11,16 +11,44 @@ public sealed class MoonEditor : Editor
     GameObject template;
     void OnEnable() => template = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Cylinder.prefab");
 
+    static bool IsAuthoringPrefab(GameObject template)
+    {
+        if (!template || !PrefabUtility.IsPartOfPrefabAsset(template) || !template.GetComponent<CylinderDesign>())
+            return false;
+        foreach (var component in template.GetComponentsInChildren<Component>(true))
+            if (!(component is Transform) && component != template.GetComponent<CylinderDesign>()) return false;
+        return true;
+    }
+
+    static string OverlapWarning(Moon moon)
+    {
+        var bounds = new List<(Vector3 center, double radius, string name)>();
+        foreach (var entry in moon.cylinders)
+        {
+            if (!entry.spawn) continue;
+            Vector3 p = entry.Evaluate(moon.startSeconds, entry.DisplayRadius).position;
+            // The axis in the orbital plane gives the circumscribing sphere.
+            double r = entry.cylinder.Extent(0);
+            foreach (var other in bounds)
+                if (Vector3.Distance(other.center, p) < other.radius + r)
+                    return $"{other.name} and {entry.cylinder.name} may overlap at the start. Check their phases.";
+            bounds.Add((p,r,entry.cylinder.name));
+        }
+        return null;
+    }
+
     public override void OnInspectorGUI()
     {
         var moon = (Moon)target;
         using (new EditorGUI.DisabledScope(Application.isPlaying))
         {
-            if (DrawDefaultInspector()) Place(moon);
-            string problem = moon.ValidateLayout();
+            if (DrawDefaultInspector()) { Place(moon); MoonPreview.Clear(); }
+            string problem = moon.ValidateLayout() ?? OverlapWarning(moon);
             if (problem != null) EditorGUILayout.HelpBox(problem, MessageType.Warning);
             template = (GameObject)EditorGUILayout.ObjectField("Cylinder prefab", template, typeof(GameObject), false);
-            using (new EditorGUI.DisabledScope(!template || !template.GetComponent<CylinderDesign>()))
+            bool valid = IsAuthoringPrefab(template);
+            if (template && !valid) EditorGUILayout.HelpBox("Use a CylinderDesign-only prefab. Assign cap meshes on the design.", MessageType.Warning);
+            using (new EditorGUI.DisabledScope(!valid))
                 if (GUILayout.Button("Add cylinder from prefab")) Selection.activeGameObject = Add(moon, template).gameObject;
             if (GUILayout.Button("Frame Moon")) Frame(moon.transform.position, 1900000);
             foreach (var entry in moon.cylinders)
@@ -77,7 +105,7 @@ public sealed class MoonEditor : Editor
             t.localScale = Vector3.one;
             if (PrefabUtility.IsPartOfPrefabInstance(t)) PrefabUtility.RecordPrefabInstancePropertyModifications(t);
         }
-        MoonPreview.Clear();
+        SceneView.RepaintAll();
     }
 
     static void Frame(Vector3 centre, float size)
@@ -149,7 +177,11 @@ public sealed class CylinderDesignEditor : Editor
         var moon = c.GetComponentInParent<Moon>();
         using (new EditorGUI.DisabledScope(Application.isPlaying))
         {
-            if (DrawDefaultInspector() && moon) MoonEditor.Place(moon);
+            if (DrawDefaultInspector() && moon)
+            {
+                MoonPreview.Invalidate(c);
+                MoonEditor.Place(moon);
+            }
             if (!moon) return;
             if (!moon.cylinders.Exists(e => e.cylinder == c))
             {
@@ -183,6 +215,12 @@ static class MoonPreview
         EditorApplication.playModeStateChanged += _ => Clear();
         EditorApplication.hierarchyChanged += Clear;
         EditorApplication.projectChanged += Clear;
+    }
+
+    internal static void Invalidate(CylinderDesign c)
+    {
+        if (shapes.TryGetValue(c, out var shape)) shape.Release();
+        shapes.Remove(c);
     }
 
     internal static void Clear()
@@ -231,7 +269,7 @@ static class MoonPreview
             Graphics.DrawMeshNow(globe, Matrix4x4.TRS(centre, rotation, Vector3.one * 1000));
             shell.SetVector("_SunDir", sun);
         }
-        Pick(moon.gameObject, centre, (float)LunarOrbitMath.MoonRadius);
+        Pick(view.camera, moon.gameObject, centre, (float)LunarOrbitMath.MoonRadius);
         foreach (var e in moon.cylinders)
         {
             var c = e.cylinder;
@@ -244,7 +282,7 @@ static class MoonPreview
                 if (!shapes.TryGetValue(c, out var shape)) shapes[c] = shape = new OrbitShell(c);
                 shape.Draw(Matrix4x4.TRS(p,q,Vector3.one), shell);
             }
-            Pick(c.gameObject, p, c.OuterRadius, q * Vector3.forward * (c.length / 2));
+            Pick(view.camera, c.gameObject, p, c.OuterRadius, q * Vector3.forward * (c.length / 2));
             if (Selection.activeGameObject == moon.gameObject || Selection.activeGameObject == c.gameObject)
             {
                 using (new Handles.DrawingScope(new Color(.28f,.81f,1,.85f)))
@@ -257,16 +295,17 @@ static class MoonPreview
     }
 
     // Selection uses the projected axis capsule. Give nearer cylinders priority over the globe.
-    static void Pick(GameObject go, Vector3 centre, float radius, Vector3 half = default)
+    static void Pick(Camera camera, GameObject go, Vector3 centre, float radius, Vector3 half = default)
     {
         int id = GUIUtility.GetControlID(FocusType.Passive);
         var ev = Event.current;
         if (ev.type == EventType.Layout)
         {
+            if (camera.WorldToViewportPoint(centre).z <= 0) return;
             float d = half == Vector3.zero ? HandleUtility.DistanceToCircle(centre, radius) :
                 HandleUtility.DistanceToLine(centre-half, centre+half) -
                 Vector2.Distance(HandleUtility.WorldToGUIPoint(centre),
-                    HandleUtility.WorldToGUIPoint(centre + Camera.current.transform.right * radius));
+                    HandleUtility.WorldToGUIPoint(centre + camera.transform.right * radius));
             if (d <= 3) HandleUtility.AddControl(id, half == Vector3.zero ? 2 : 1);
         }
         if (ev.type == EventType.MouseDown && ev.button == 0 && !ev.alt &&

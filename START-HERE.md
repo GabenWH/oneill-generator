@@ -1,6 +1,6 @@
 # O’Neill cylinder integration
 
-Open `Assets/Scenes/SampleScene.unity` in Unity **2022.3.62f3**, Built-in rendering, and press Play. If this scene was already open while the files changed, stop Play and reopen it after imports finish.
+Open `Assets/Scenes/SampleScene.unity` in Unity **2022.3.62f3**, Built-in rendering. Use **Tools → O'Neill → Frame editable Moon** before Play. See the [Moon editor walkthrough](docs/lunar-flight/editor.md) for cylinder settings and flight selection. If this scene was already open while the files changed, stop Play and reopen it after imports finish.
 
 The scene uses three continuous land bands alternating with three glass bands. Land, glass and water share `CylinderChunk`; terrain has a solid outer shell and exposed side walls, while adjacent glass tiles omit their internal boundary faces. Regeneration replaces the previous generated world.
 
@@ -18,11 +18,11 @@ Land, craft, glass and water share cylinder sunlight occlusion. Transparent wate
 
 The scene directly references the prepared assets. The explicit `Tools > O’Neill > Prepare Updated Drone and Materials` command rebuilds the prepared drone/material assets if needed; it does not edit an open scene.
 
-Validation used a temporary project copy: native Unity C# compilation, chunk/neighbor/coordinate assertions, actual FBX import, moving and floating Play tests, custom shader rendering on GTX 1070/OpenGL, and GPU readback of fan-driven displacement and foam. Player builds and other graphics APIs were not tested. Details: `docs/superpowers/plans/2026-11-03-cylinder-integration.md` and `docs/superpowers/plans/2026-11-04-water-surface-physics.md`.
+Earlier flight baseline validation used a temporary project copy: native Unity C# compilation, chunk/neighbor/coordinate assertions, actual FBX import, moving and floating Play tests, custom shader rendering on GTX 1070/OpenGL, and GPU readback of fan-driven displacement and foam. Player builds and other graphics APIs were not tested. Details: `docs/superpowers/plans/2026-11-03-cylinder-integration.md` and `docs/superpowers/plans/2026-11-04-water-surface-physics.md`.
 
 ## Lunar orbit in the flight scene
 
-To inspect the actual globe, press Play and choose **Tools → O'Neill → Pause and frame Moon in Scene view**. The command selects **ONeillWorld → Moon** and pauses the clock. Orbit it in Scene view, then unpause to fly again. Leave the LunarBody layer visible in Scene view. If manual clipping is enabled there, turn on Dynamic Clipping.
+For the flight camera comparison, press Play and choose **Tools → O'Neill → Pause and frame Moon in Scene view**. The command selects **ONeillWorld → Moon** and pauses the clock. Orbit it in Scene view, then unpause to fly again. Leave the LunarBody layer visible in Scene view. If manual clipping is enabled there, turn on Dynamic Clipping.
 
 See [Earth from the cylinder](docs/lunar-flight/README.md#earth-from-the-cylinder) for the opening viewing direction and occultation times.
 
@@ -30,7 +30,7 @@ See [Earth from the cylinder](docs/lunar-flight/README.md#earth-from-the-cylinde
 
 The sky adapts the runtime math and shader from `codex/lunar-orbit-sun-spin` at `5307902`. The clock uses a provisional 100 km circular orbit inclined at 20° to the lunar equator, with a fixed inertial Sun. The orbit takes 117.77 minutes at normal game speed. The Moon uses [the earlier Moon Planet LROC and LOLA data](docs/lunar-flight/README.md). The original star panorama rotates with the inertial sky. The 126.87-second spin comes from the world's positive Z angular velocity. The Moon, Sun and sky receive the inverse spin. The drone, water and cylinder stay in their existing local frame.
 
-**Close Moon** is enabled by default. The 4 km target is a visual gap measured from the nearest projected shell over the orbit. At 4.3 km outer radius, 32 km length and 20° inclination, the largest projection is 9.51 km, so the displayed center altitude is about 13.51 km. This gives a roughly 166° lunar diameter at the axis. This presentation makes no claim of orbital stability or clearance over real terrain. Disable **Close Moon** on **ONeillWorld** to use the clock's orbital distance. Disc, phase and eclipse coverage follow the visible Moon in both modes. The orbital period, gravity, flight and spin stay unchanged.
+**Close Moon** is enabled by default. The 4 km target is a visual gap measured from the nearest projected shell over the orbit. At 4.3 km outer radius, 32 km length and 20° inclination, the conservative envelope includes 841.264 m of dome trim beyond each end. The displayed center altitude is about 13.80 km. This gives a roughly 166° lunar diameter at the axis. This presentation makes no claim of orbital stability or clearance over real terrain. Disable **Close Moon** on the saved Moon entry to use the clock's orbital distance. Disc, phase and eclipse coverage follow the visible Moon in both modes. The orbital period, gravity, flight and spin stay unchanged.
 
 In Play Mode select **ONeillWorld** and change **Simulation Seconds** to about 3533 for a total eclipse or 7066 for daylight again. The camera position determines eclipse coverage for the single directional Sun across the habitat. The ambient night level and phase-dependent Moon fill are artistic controls. Neither changes physical distances, disc sizes or direct shadowing.
 

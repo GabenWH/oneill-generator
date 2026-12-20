@@ -30,6 +30,11 @@ public class WorldBootstrap : MonoBehaviour
 
     private void BuildWorld()
     {
+        if (FindObjectsOfType<WorldBootstrap>().Length != 1)
+        {
+            Debug.LogError("Only one Moon bootstrap can own flight lighting.", this);
+            return;
+        }
         var moon = GetComponent<Moon>();
         string problem = moon ? moon.ValidateLayout() : "Missing saved Moon.";
         if (problem != null) { Debug.LogError(problem, this); return; }

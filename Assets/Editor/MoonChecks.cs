@@ -77,6 +77,12 @@ public static class MoonChecks
             world.length == selected.length && shadows.world == world && sky.world == world, "Flight owner");
         int other = layout.cylinders.Count(e => e.spawn) - 1;
         Require(sky.CompanionCount == other, "Companion count");
+        if (!selected.endCapPrefab)
+        {
+            var caps = manager.GetComponentsInChildren<CylinderEndCap>();
+            Require(caps.Length == 2 && caps.All(cap =>
+                Mathf.Abs(cap.AxialExtent - selected.endCaps.AxialEnvelope(selected.radius)) < .01f), "Dome envelope");
+        }
         var before = RenderSettings.skybox;
         Color ambient = RenderSettings.ambientSkyColor;
         sky.habitatCamera.Render();

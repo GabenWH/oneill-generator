@@ -35,3 +35,6 @@ for hook in ('Undo.RegisterCreatedObjectUndo', 'PrefabUtility.InstantiatePrefab'
              'Undo.undoRedoPerformed', 'SceneView.duringSceneGui', 'AssemblyReloadEvents.beforeAssemblyReload'):
     assert hook in editor.read_text()
 print("PASS editor lifecycle and prefab hooks")
+assert "OverlapWarning" in editor.read_text()
+assert "IsAuthoringPrefab" in editor.read_text()
+print("PASS overlap warning and authoring-only prefab guard")

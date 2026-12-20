@@ -1,6 +1,8 @@
 # Moon, Sun and Earth in SampleScene
 
-## Inspect the globe
+[Edit the Moon and cylinders before Play](editor.md)
+
+## Inspect the globe in flight
 
 Open SampleScene and press Play. Choose **Tools → O'Neill → Pause and frame Moon in Scene view**. The command pauses Play Mode, selects **ONeillWorld → Moon** and points the Scene camera toward the near side. Orbit the selection or use F to frame it again. Enable the LunarBody layer, Scene picking and Dynamic Clipping if you have disabled them. A tiny cylinder can cross the line of sight. Resume Play to continue flight.
 

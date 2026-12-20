@@ -11,6 +11,7 @@ public class WorldBootstrap : MonoBehaviour
     public Shader lunarSkyShader;
     public TextAsset lunarColor, lunarElevation;
     public Texture2D starfield;
+    public Texture2D earthMap;
     [Header("Custom Drone")]
     public GameObject dronePrefab;
     public float droneStartRadius = 1000f;
@@ -113,6 +114,7 @@ public class WorldBootstrap : MonoBehaviour
             orbit.lunarColor = lunarColor;
             orbit.lunarElevation = lunarElevation;
             orbit.starfield = starfield;
+            orbit.earthMap = earthMap;
         }
 
         if (runtimeWaterMaterial != null)

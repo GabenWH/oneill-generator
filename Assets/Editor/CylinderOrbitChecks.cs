@@ -18,6 +18,8 @@ public static class CylinderOrbitChecks
         var shadows = sun.GetComponent<CylinderSunShadows>();
         Require(shadows && shadows.sun == sun && RenderSettings.sun == sun, "Shared Sun");
         Require(RenderSettings.skybox.shader == orbit.skyShader && orbit.skyShader.isSupported, "Sky shader");
+        Require(orbit.earthMap && RenderSettings.skybox.GetTexture("_EarthMap") == orbit.earthMap &&
+            orbit.earthMap.isDataSRGB, "Earth panorama");
         var map = RenderSettings.skybox.GetTexture("_MoonMap") as Texture2D;
         var heights = RenderSettings.skybox.GetTexture("_Elevation") as Texture2D;
         Require(map && map.width == 2048 && map.isDataSRGB && map.wrapModeU == TextureWrapMode.Repeat &&
@@ -48,6 +50,7 @@ public static class CylinderOrbitChecks
         try
         {
             Require(Sample(0) > .9f && sun.intensity > 1f, "Initial sunlight through glass");
+            CheckEarth(false);
             Vector3 start = orbit.StationPositionKm;
             Vector3 moon = RenderSettings.skybox.GetVector("_MoonCenterKm");
             Vector3 offset = (orbit.habitatCamera.transform.position - world.position) / 1000f;
@@ -56,11 +59,13 @@ public static class CylinderOrbitChecks
             Color day = RenderSettings.ambientSkyColor;
             Require(Sample(Math.PI / (3 * orbit.world.AngularVelocity)) == 0, "Land after 60 degrees of spin");
             Sample(orbit.OrbitPeriodSeconds / 2);
+            CheckEarth(true);
             Require((start + orbit.StationPositionKm).magnitude < .01f, "Opposite orbital position");
             Require(sun.intensity == 0 && Shader.GetGlobalFloat("_CylinderHousingAvailable") == 0 &&
                 sun.GetCommandBuffers(LightEvent.AfterShadowMap).Length == 0, "Eclipse shadow shutdown");
             Require(RenderSettings.ambientSkyColor.maxColorComponent < day.maxColorComponent, "Night ambient");
             Sample(orbit.OrbitPeriodSeconds);
+            CheckEarth(false);
             Require((start - orbit.StationPositionKm).magnitude < .01f && sun.intensity > 1f, "Daylight recovery");
             Require((world.InverseTransformPoint(orbit.habitatCamera.transform.position) - localCamera).magnitude < .001f,
                 "Orbit moved the flight camera relative to the cylinder");
@@ -72,6 +77,17 @@ public static class CylinderOrbitChecks
             orbit.ApplyPose();
             shadows.Refresh();
         }
+    }
+
+    private static void CheckEarth(bool hidden)
+    {
+        var sky = RenderSettings.skybox;
+        Vector3 moon = sky.GetVector("_MoonCenterKm"), earth = sky.GetVector("_EarthDirection");
+        float radius = Mathf.Asin(sky.GetFloat("_EarthSinRadius")) * Mathf.Rad2Deg;
+        float limb = Mathf.Asin(sky.GetFloat("_MoonRadiusKm") / moon.magnitude) * Mathf.Rad2Deg;
+        float separation = Vector3.Angle(moon, earth);
+        Require(radius > .93f && radius < .97f, "Earth angular radius");
+        Require(hidden ? separation + radius < limb : separation - radius > limb, "Earth occultation geometry");
     }
 
     private static void Require(bool condition, string message)

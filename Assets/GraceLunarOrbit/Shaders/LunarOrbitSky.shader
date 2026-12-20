@@ -2,6 +2,10 @@ Shader "Grace/Lunar Orbit Sky"
 {
     Properties
     {
+        _EarthMap ("Earth sRGB panorama", 2D) = "black" {}
+        _EarthDirection ("Observer to Earth", Vector) = (1,0,0,0)
+        _EarthSinRadius ("Earth sine angular radius", Float) = 0
+        _EarthTurns ("Earth sidereal turns", Float) = 0
         _Stars ("Star panorama", 2D) = "black" {}
         _MoonMap ("Moon equirectangular albedo", 2D) = "gray" {}
         _Elevation ("LOLA elevation", 2D) = "gray" {}
@@ -25,7 +29,9 @@ Shader "Grace/Lunar Orbit Sky"
             #include "UnityCG.cginc"
             struct appdata { float4 vertex : POSITION; };
             struct v2f { float4 vertex : SV_POSITION; float3 direction : TEXCOORD0; };
-            sampler2D _MoonMap, _Stars;
+            sampler2D _MoonMap, _Stars, _EarthMap;
+            float3 _EarthDirection;
+            float _EarthSinRadius, _EarthTurns;
             sampler2D_float _Elevation;
             float4 _Elevation_TexelSize;
             float3 _MoonCenterKm, _SunDirection;
@@ -78,6 +84,26 @@ Shader "Grace/Lunar Orbit Sky"
                         float daylight = saturate(dot(normal,localSun))*smoothstep(-0.015,0.015,dot(mapN,localSun));
                         return float4(albedo * (0.018 + 0.982*daylight),1);
                     }
+                }
+                // Draw only after the nearer Moon. Unit-distance closest approach
+                // avoids subtracting two squared distances of ~384,400 km.
+                float along = dot(ray,_EarthDirection);
+                float3 miss = ray*along - _EarthDirection;
+                float depthSq = _EarthSinRadius*_EarthSinRadius - dot(miss,miss);
+                if (along > 0 && depthSq > 0)
+                {
+                    float3 earthNormal = normalize(miss - ray*sqrt(depthSq));
+                    float3 body = mul((float3x3)_WorldToInertial,earthNormal);
+                    float2 uv = float2(0.5-atan2(body.y,body.x)/(2*UNITY_PI)-_EarthTurns,
+                        0.5+asin(clamp(body.z,-1,1))/UNITY_PI);
+                    float2 dx = ddx(uv), dy = ddy(uv);
+                    dx.x -= round(dx.x);
+                    dy.x -= round(dy.x);
+                    float3 surface = tex2Dgrad(_EarthMap,uv,dx,dy).rgb;
+                    float incidence = dot(earthNormal,sun);
+                    float rim = pow(1-saturate(dot(earthNormal,-ray)),3);
+                    float3 atmosphere = float3(0.10,0.40,0.85)*rim*smoothstep(-0.12,0.25,incidence);
+                    return float4(surface*(0.008+saturate(incidence)) + atmosphere,1);
                 }
                 // Chord distance remains precise at sub-degree angles. The
                 // Moon intersection above masks the actual solar disc per ray.

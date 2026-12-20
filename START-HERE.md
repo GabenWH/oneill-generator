@@ -22,6 +22,8 @@ Validation used a temporary project copy: native Unity C# compilation, chunk/nei
 
 ## Lunar orbit in the flight scene
 
+See [Earth from the cylinder](docs/lunar-flight/README.md#earth-from-the-cylinder) for the opening viewing direction and occultation times.
+
 `SampleScene` is also build index 0. Press Play and look through the glass while flying. The Sun starts over a window at 210° around the cylinder. The Moon starts behind the opposite land band. After about 21 seconds the Moon faces a window and the Sun faces land, as measured from the axis. Actual shadows at the drone depend on terrain and position.
 
 The sky adapts the runtime math and shader from `codex/lunar-orbit-sun-spin` at `5307902`. The clock uses a provisional 100 km circular orbit inclined at 20° to the lunar equator, with a fixed inertial Sun. The orbit takes 117.77 minutes at normal game speed. The Moon uses [the earlier Moon Planet LROC and LOLA data](docs/lunar-flight/README.md). The original star panorama rotates with the inertial sky. The 126.87-second spin comes from the world's positive Z angular velocity. Only the sky and Sun receive the inverse spin. The drone, water and cylinder stay in their existing local frame.

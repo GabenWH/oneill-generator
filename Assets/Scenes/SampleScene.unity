@@ -154,6 +154,7 @@ MonoBehaviour:
   radius: 4000
   length: 32000
   landStripes: 3
+  earthMap: {fileID: 2800000, guid: 428adfa854394a42a12b87a728998f29, type: 3}
   lunarColor: {fileID: 4900000, guid: c6aba19122ee55efa1a50c34ac2050da, type: 3}
   lunarElevation: {fileID: 4900000, guid: 2f2e0a2d2cd550de8eb4fcc33b91d104, type: 3}
   lunarSkyShader: {fileID: 4800000, guid: a98b98990dc277055bdd111bb316d1ab, type: 3}

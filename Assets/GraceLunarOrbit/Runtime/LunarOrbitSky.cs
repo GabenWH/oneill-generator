@@ -13,6 +13,10 @@ namespace GraceLunarOrbit
         public Light sunlight;
         public Shader skyShader;
         public Texture2D starfield;
+        public Texture2D earthMap;
+        // Illustrative Moon-to-Earth bearing, fixed over a flight. No ephemeris.
+        private static readonly Vector3 EarthCenterInertialKm =
+            new Vector3(-0.8660254f, 0.5f, -0.10f).normalized * 384400f;
         public TextAsset lunarColor, lunarElevation;
         private Texture2D albedo, elevation;
 
@@ -100,6 +104,7 @@ namespace GraceLunarOrbit
             dayGround = RenderSettings.ambientGroundColor;
             sky = new Material(skyShader) { name = "Lunar Orbit Sky (runtime)" };
             sky.SetTexture("_Stars", starfield);
+            if (earthMap) sky.SetTexture("_EarthMap", earthMap);
             albedo = LoadMap(lunarColor, 2048, 1024, TextureFormat.RGB24, false);
             elevation = LoadMap(lunarElevation, 1440, 720, TextureFormat.R16, true);
             if (!albedo || !elevation) Debug.LogWarning("Missing or unsupported lunar raster. Check LROC and LOLA bindings.", this);
@@ -154,6 +159,12 @@ namespace GraceLunarOrbit
             RenderSettings.ambientEquatorColor = dayEquator * ambient;
             RenderSettings.ambientGroundColor = dayGround * ambient;
 
+            // Physical station parallax stays independent of the close Moon projection.
+            Vector3 earth = inertialToWorld * (EarthCenterInertialKm - StationPositionKm) - cameraOffsetKm;
+            sky.SetVector("_EarthDirection", earth.normalized);
+            sky.SetFloat("_EarthSinRadius", earthMap ? 6371f / earth.magnitude : 0f);
+            sky.SetFloat("_EarthTurns", (float)(LunarOrbitMath.Angle(0, 2 * Math.PI / 86164.1,
+                simulationSeconds) / (2 * Math.PI)));
             sky.SetVector("_MoonCenterKm", moon);
             sky.SetFloat("_GlobeProjection", showLunarGlobe ? 3f : 0f);
             sky.SetVector("_SunDirection", sun);

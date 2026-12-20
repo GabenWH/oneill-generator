@@ -15,7 +15,8 @@ public sealed class EndCapGeometry
     readonly float rise, scale, sign;
     readonly int around;
 
-    public EndCapGeometry(float radius, float rise, int rows, int around, int bands, bool facesPositiveZ)
+    public EndCapGeometry(float radius, float rise, int rows, int around, int bands, bool facesPositiveZ,
+        bool duplicateGlassBack = true)
     {
         if (radius <= 0 || rise <= 0 || rows < 2 || around < 3 || bands < 1)
             throw new ArgumentException("Invalid dome dimensions or tessellation.");
@@ -46,8 +47,11 @@ public sealed class EndCapGeometry
         // culls backs, so give the outside its own vertices and opposite normals.
         paneVertices = vertices.Count;
         paneIndices = glass.Count;
-        for (int i = 0; i < paneVertices; i++) vertices.Add(vertices[i]);
-        for (int i = paneIndices - 1; i >= 0; i--) glass.Add(glass[i] + paneVertices);
+        if (duplicateGlassBack)
+        {
+            for (int i = 0; i < paneVertices; i++) vertices.Add(vertices[i]);
+            for (int i = paneIndices - 1; i >= 0; i--) glass.Add(glass[i] + paneVertices);
+        }
 
         // Sample the curved lip on both sides so its backing cannot cut
         // across the white panels when seen from inside.
@@ -56,7 +60,10 @@ public sealed class EndCapGeometry
         {
             bool inside = k < lip.Length;
             float r = lip[inside ? k : 2*lip.Length - 1 - k];
-            return Point(i * (Mathf.PI * 2f / around), r, 0, inside ? -47 : 47);
+            // End exactly at the shell plane. Extending the vertical
+            // return inward by 47 m duplicates the inner window wall.
+            float offset = inside ? (r == 4000 ? 0 : -47) : 47;
+            return Point(i * (Mathf.PI * 2f / around), r, 0, offset);
         }, 2*lip.Length);
         Ring(white, 3848, 3860, 54);
         int bays = bands * 4;

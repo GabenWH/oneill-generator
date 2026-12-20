@@ -91,10 +91,43 @@ class Check
             rise,around,rows,renderVertices,renderTriangles);
     }
 
+    static void TestPreview(int around, bool positive)
+    {
+        var proxy = new EndCapGeometry(4000, 800, 48, around, 6, positive, duplicateGlassBack: false);
+        Require(proxy.glass.Count == proxy.paneIndices && proxy.paneIndices == 3*around*95);
+        var unique = new HashSet<Tuple<int,int,int>>();
+        for (int i=0; i<proxy.glass.Count; i+=3)
+        {
+            int[] f = proxy.glass.GetRange(i,3).ToArray();
+            Array.Sort(f);
+            Require(f[2] < proxy.paneVertices && unique.Add(Tuple.Create(f[0],f[1],f[2])));
+        }
+        int rim = 0;
+        float extent = 0;
+        foreach (var p in proxy.vertices)
+        {
+            float z = positive ? -p.z : p.z;
+            extent = Math.Max(extent, z);
+            // No full-radius return inside the window wall.
+            if (p.x*p.x + p.y*p.y > 3999.99f*3999.99f)
+            {
+                Require(z >= 0);
+                if (z == 0) rim++;
+            }
+        }
+        Require(rim >= around && Math.Abs(extent-841.26355f) < .001f);
+        Console.WriteLine("PASS {0} single-skin pane triangles, ±{1} samples, no window overlap", unique.Count, around);
+    }
+
     public static void Main(string[] args)
     {
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
         Directory.CreateDirectory(args[0]);
+        foreach (bool positive in new[]{false,true})
+        {
+            TestPreview(96,positive);
+            TestPreview(288,positive);
+        }
         Test(288,48,4000,800,6,args[0]);
         Test(48,16,4000,200,6);
         Test(512,128,100,50,8);

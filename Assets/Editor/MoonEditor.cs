@@ -61,7 +61,8 @@ public sealed class MoonEditor : Editor
                     if (GUILayout.Button("Select and frame"))
                     {
                         Selection.activeGameObject = c.gameObject;
-                        Frame(c.transform.position, c.length);
+                        // Frame the actual swept hull, including the end attachments.
+                        Frame(c.transform.position, (float)c.Extent(0));
                     }
                     if (GUILayout.Button(c == moon.flightCylinder ? "Flight target" : "Fly this cylinder"))
                     {
@@ -207,6 +208,8 @@ static class MoonPreview
     static Texture2D albedo, heights;
     static readonly Dictionary<CylinderDesign, OrbitShell> shapes = new Dictionary<CylinderDesign, OrbitShell>();
 
+    static readonly HashSet<CylinderDesign> submitted = new HashSet<CylinderDesign>();
+
     static MoonPreview()
     {
         SceneView.duringSceneGui += Draw;
@@ -215,6 +218,12 @@ static class MoonPreview
         EditorApplication.playModeStateChanged += _ => Clear();
         EditorApplication.hierarchyChanged += Clear;
         EditorApplication.projectChanged += Clear;
+    }
+
+    internal static OrbitShell ShapeFor(CylinderDesign c)
+    {
+        if (!shapes.TryGetValue(c, out var shape)) shapes[c] = shape = new OrbitShell(c);
+        return shape;
     }
 
     internal static void Invalidate(CylinderDesign c)
@@ -227,6 +236,7 @@ static class MoonPreview
     {
         foreach (var shape in shapes.Values) shape.Release();
         shapes.Clear();
+        submitted.Clear();
         foreach (var item in new Object[] { globe, surface, shell, albedo, heights })
             if (item) Object.DestroyImmediate(item);
         current = null;
@@ -270,17 +280,19 @@ static class MoonPreview
             shell.SetVector("_SunDir", sun);
         }
         Pick(view.camera, moon.gameObject, centre, (float)LunarOrbitMath.MoonRadius);
+        submitted.Clear();
         foreach (var e in moon.cylinders)
         {
             var c = e.cylinder;
-            if (!c || !e.spawn || c.transform.parent != root) continue;
+            // A duplicated inspector slot is invalid for Play. Don't submit
+            // the same preview twice while the author is correcting it.
+            if (!c || !e.spawn || c.transform.parent != root || !submitted.Add(c)) continue;
             var pose = e.Evaluate(moon.startSeconds, e.DisplayRadius);
             Vector3 p = centre + root.rotation * pose.position;
             Quaternion q = root.rotation * pose.rotation;
             if (repaint)
             {
-                if (!shapes.TryGetValue(c, out var shape)) shapes[c] = shape = new OrbitShell(c);
-                shape.Draw(Matrix4x4.TRS(p,q,Vector3.one), shell);
+                ShapeFor(c).Draw(Matrix4x4.TRS(p,q,Vector3.one), shell);
             }
             Pick(view.camera, c.gameObject, p, c.OuterRadius, q * Vector3.forward * (c.length / 2));
             if (Selection.activeGameObject == moon.gameObject || Selection.activeGameObject == c.gameObject)

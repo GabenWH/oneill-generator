@@ -93,6 +93,7 @@ namespace GraceLunarOrbit
         readonly System.Collections.Generic.List<Companion> companions =
             new System.Collections.Generic.List<Companion>();
         Material companionMaterial;
+        static readonly int CompanionLayer = Shader.PropertyToID("_OneillCompanionLayer");
 
         public void Bind(Moon moon)
         {
@@ -125,8 +126,7 @@ namespace GraceLunarOrbit
             }
             if (companions.Count == 0) return;
             companionMaterial = new Material(layout.orbitShellShader);
-            companionMaterial.SetFloat("_Scaled", 1);
-            companionMaterial.SetFloat("_WriteDepth", 0);
+            companionMaterial.EnableKeyword("COMPANION_DEPTH");
         }
 
         void DrawCompanions(Camera camera)
@@ -141,13 +141,22 @@ namespace GraceLunarOrbit
                 var pose = c.orbit.Evaluate(simulationSeconds, c.distance);
                 c.pose = new Pose(moon + inertialToWorld * (pose.position * .001f), inertialToWorld * pose.rotation);
             }
-            companions.Sort((a,b) => b.pose.position.sqrMagnitude.CompareTo(a.pose.position.sqrMagnitude));
+            // Triangle order cannot resolve a dome's near and far surfaces.
+            // Render companions together with their own depth, never into the
+            // flight depth buffer. No allocation for single-cylinder layouts.
+            scaledPass.GetTemporaryRT(CompanionLayer, -1, -1, 24, FilterMode.Point,
+                RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            scaledPass.SetRenderTarget(CompanionLayer);
+            scaledPass.ClearRenderTarget(true, true, Color.clear);
             foreach (var c in companions)
             {
                 c.shell.Draw(Matrix4x4.TRS(camera.transform.position + c.pose.position,
                     c.pose.rotation, Vector3.one * .001f), companionMaterial, scaledPass);
                 LastCompanionDraws++;
             }
+            scaledPass.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            scaledPass.DrawProcedural(Matrix4x4.identity, companionMaterial, 1, MeshTopology.Triangles, 3);
+            scaledPass.ReleaseTemporaryRT(CompanionLayer);
         }
 
         public double SkyDistanceMetres => closeMoon

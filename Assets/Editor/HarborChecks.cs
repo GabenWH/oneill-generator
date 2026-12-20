@@ -54,7 +54,9 @@ public static class HarborChecks
                 var towns=root.GetComponentsInChildren<HarborView>(true);
                 Require(manager.GenerationStage=="complete" && towns.Length==1 &&
                     towns[0].transform.parent==manager.GeneratedRoot.transform &&
-                    towns[0].GetComponentsInChildren<MeshCollider>().Length==2,"Harbor regeneration "+generation);
+                    (p.waterfront ? towns[0].GetComponent<Waterfront>() && towns[0].GetComponentsInChildren<MeshCollider>().Length>2 : towns[0].GetComponentsInChildren<MeshCollider>().Length==2),"Harbor regeneration "+generation);
+                if(p.waterfront) Require(towns[0].GetComponent<Waterfront>().CheckRide(),
+                    "Glasshouse board, travel, disembark and stay at Sail Loft");
             }
             Debug.Log("HARBOR_BINDING_PASS");
         }
@@ -74,12 +76,15 @@ public static class HarborChecks
         Undo.IncrementCurrentGroup();
         Undo.RecordObject(port,"Change second island");
         port.plan.width=298;
+        port.plan.waterfront=true;
+        port.plan.useT01=true;
+        port.plan.gardenEdits=new[]{new HarborPlan.GardenEdit { slot=4, inland=.2f }};
         port.plan.inset=950;
         port.plan.angle=32;
         port.plan.streetZ=-16;
         Undo.FlushUndoRecordObjects();
         Undo.PerformUndo();
-        Require(port.plan.width==312,"Undo footprint");
+        Require(port.plan.width==312 && !port.plan.waterfront && !port.plan.useT01,"Undo district");
         Undo.PerformRedo();
         Require(port.plan.width==298 && first.plan.width==312,"Local override");
         Require(EditorSceneManager.SaveScene(scene,path),"Save island scene");
@@ -88,6 +93,8 @@ public static class HarborChecks
         var ports=Object.FindObjectsOfType<HarborIsland>();
         Require(ports.Length==2 && !Object.FindObjectOfType<HarborView>(),"Unexpected saved geometry");
         port=ports.Single(x=>x.plan.width==298);
+        Require(port.plan.waterfront && port.plan.useT01 && port.plan.gardenEdits.Length==1 &&
+            port.plan.gardenEdits[0].slot==4 && Mathf.Approximately(port.plan.gardenEdits[0].inland,.2f),"Saved district override");
         Require(port.plan.streetZ==-16 && port.plan.angle==32 && port.plan.inset==950 && port.Problem==null,
             "Saved anchor and placement");
         EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
@@ -151,6 +158,28 @@ public static class HarborChecks
         var view=views[0];
         Require(view.transform.parent==manager.GeneratedRoot.transform && view.GetComponentInParent<ONeillWorld>()==world,
             $"{label}: Harbor Beach belongs to a different world or an old generation.");
+        if(p.waterfront)
+        {
+            var district=view.GetComponent<Waterfront>();
+            var simulation=world.GetComponent<CylinderWaterSimulation>();
+            Require(district && district.Draws>0 && district.Submitted>0,"Wait for Waterfront's first camera frame.");
+            Require(simulation && simulation.TerrainReady,"Wait for the water terrain grid.");
+            Physics.SyncTransforms();
+            foreach(var anchor in new[]{new Vector2(536,143),new Vector2(536,276),new Vector2(185,182.3f)})
+            {
+                float across=p.ChartX(anchor.y);
+                var pt=HarborIsland.Point(p,world.WaterRadius,world.length,across,3,p.ChartZ(anchor.x));
+                var down=world.transform.TransformDirection(new Vector3(pt.x,pt.y,0).normalized);
+                Require(Physics.Raycast(world.transform.TransformPoint(pt),down,out var hit,3.1f) &&
+                    hit.collider.GetComponentInParent<HarborView>()==view,"District surface at "+anchor);
+                Require(simulation.TerrainHeightAt(p.angle*Mathf.Deg2Rad+across/world.WaterRadius,
+                    world.HarborZ+p.ChartZ(anchor.x))>world.seaLevel,"Dry district sample "+anchor);
+            }
+            Require(simulation.TerrainHeightAt(p.angle*Mathf.Deg2Rad+p.ChartX(10)/world.WaterRadius,
+                world.HarborZ+p.ChartZ(500))<world.seaLevel,"Lagoon sample");
+            Debug.Log($"HARBOR_ENTRY_PASS {district.Stop}, {district.Unique} unique triangles, {district.Submitted} submitted before frustum, {district.Renderers} enabled renderers, {district.Draws} total batches");
+            return;
+        }
         Require(view.GetComponentsInChildren<MeshCollider>().Length==2,"Expected island terrain and street colliders.");
         var meshes=view.GetComponentsInChildren<MeshFilter>();
         int total=meshes.Sum(m=>m.sharedMesh.triangles.Length/3);

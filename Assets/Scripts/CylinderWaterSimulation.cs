@@ -295,6 +295,11 @@ public class CylinderWaterSimulation : MonoBehaviour
         return world.WaterRadius * Mathf.Cos(step*.5f) / Mathf.Cos(offset);
     }
 
+    byte[] shore;
+    Texture2D shoreMap;
+
+    byte[] Shore => shore ??= Resources.Load<TextAsset>("HarborShore").bytes;
+
     public float TerrainHeightAt(float angle, float z)
     {
         EnsureTerrainHeightMap();
@@ -307,6 +312,13 @@ public class CylinderWaterSimulation : MonoBehaviour
         float h01=terrainHeightSamples[(row+1)*terrainAround+a],h11=terrainHeightSamples[(row+1)*terrainAround+next];
         float coarse=u<=v ? h00*(1-v)+h01*(v-u)+h11*u : h00*(1-u)+h10*(u-v)+h11*v;
         if (world.harbor==null) return coarse;
+        if (world.harbor.waterfront)
+        {
+            int x=Mathf.FloorToInt(z-world.HarborZ-world.harbor.ChartZ(-240));
+            int s=Mathf.FloorToInt(world.harbor.ChartX(0)-world.HarborX(angle));
+            return x>=0 && x<1560 && s>=0 && s<620 && Shore[x+s*1560]!=0
+                ? Mathf.Max(coarse,world.seaLevel+.31f) : coarse;
+        }
         return Mathf.Max(coarse,world.seaLevel+world.harbor.Height(world.HarborX(angle),z-world.HarborZ));
     }
 
@@ -526,7 +538,20 @@ public class CylinderWaterSimulation : MonoBehaviour
         material.SetFloat("_CylinderLength", world.length);
         material.SetTexture("_TerrainHeightMap", terrainHeightMap);
         var port=world.harbor;
-        material.SetVector("_Harbor",port==null ? Vector4.zero : new Vector4(port.angle*Mathf.Deg2Rad,
+        if (port!=null && port.waterfront)
+        {
+            if (!shoreMap)
+            {
+                shoreMap=new Texture2D(1560,620,TextureFormat.R8,false,true)
+                    { filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp };
+                shoreMap.LoadRawTextureData(Shore);
+                shoreMap.Apply(false,true);
+            }
+            material.SetTexture("_HarborShore",shoreMap);
+            material.SetVector("_Harbor",new Vector4(port.angle*Mathf.Deg2Rad,
+                world.HarborZ+port.ChartZ(-240),-1,port.ChartX(0)));
+        }
+        else material.SetVector("_Harbor",port==null ? Vector4.zero : new Vector4(port.angle*Mathf.Deg2Rad,
             world.HarborZ,port.width*.5f,port.height));
         material.SetVector("_TerrainGrid", new Vector4(chunks.angularChunks * chunks.angularResolution,
             chunks.longitudinalChunks * chunks.longitudinalResolution, world.seaLevel, 0));
@@ -642,6 +667,7 @@ public class CylinderWaterSimulation : MonoBehaviour
             if (buffer != null) { buffer.Release(); DisposeObject(buffer); }
         foreach (var particles in mist) if (particles != null) DisposeObject(particles.gameObject);
         foreach (var particles in droplets) if (particles != null) DisposeObject(particles.gameObject);
+        DisposeObject(shoreMap);
         DisposeObject(runtimeCompute); DisposeObject(detailObject); DisposeObject(detailMesh);
         DisposeObject(detailMaterial); DisposeObject(mistMaterial); DisposeObject(dropMaterial); DisposeObject(mistViewLookup); DisposeObject(terrainHeightMap);
     }

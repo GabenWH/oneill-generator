@@ -31,6 +31,9 @@ public class ONeillWorld : MonoBehaviour
         // a grid-cell margin so high neighbouring samples cannot cut through.
         float edge=Mathf.Max(Mathf.Abs(HarborX(angle))-harbor.width*.5f-135,
             Mathf.Abs(z-HarborZ)-330);
+        if (harbor.waterfront)
+            edge=Mathf.Max(Mathf.Abs(HarborX(angle)-harbor.ChartX(310))-445,
+                Mathf.Abs(z-HarborZ-harbor.ChartZ(540))-970);
         return Mathf.Lerp(seaLevel-11,natural,Mathf.SmoothStep(0,1,edge/160));
 
     }

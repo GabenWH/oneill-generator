@@ -12,17 +12,25 @@ Shader "Oneill/HarborSurface"
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_instancing
             #pragma multi_compile_fwdbase
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
             #include "../Water/Shaders/CylinderShadows.cginc"
             float _Preview;
-            struct Input {float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR;};
+            struct Input {float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 wind:TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Output {float4 pos:SV_POSITION; float3 tint:COLOR; float3 normal:TEXCOORD0; float3 world:TEXCOORD2; SHADOW_COORDS(1)};
             Output vert(Input v)
             {
+                UNITY_SETUP_INSTANCE_ID(v);
                 Output o;
+                if (v.wind.x>0)
+                {
+                    float2 q=unity_ObjectToWorld._m03_m23;
+                    float f=sin(_Time.y*1.4+dot(q,float2(.078,.043)))*.044+sin(_Time.y*.71+q.y*.026)*.041;
+                    v.vertex.xz+=float2(-.42,-1)*f*v.wind.x*min(v.vertex.y,.9);
+                }
                 o.pos=UnityObjectToClipPos(v.vertex);
                 o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.normal=UnityObjectToWorldNormal(v.normal);

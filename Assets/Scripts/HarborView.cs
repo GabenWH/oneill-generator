@@ -105,6 +105,11 @@ public sealed class HarborView : MonoBehaviour
         var view=new GameObject("Harbor Beach").AddComponent<HarborView>();
         view.transform.SetParent(parent,false);
         view.centre=HarborIsland.Point(world.harbor,world.WaterRadius,world.length,0,0,0);
+        if (world.harbor.waterfront)
+        {
+            view.gameObject.AddComponent<Waterfront>().Build(world);
+            return;
+        }
         view.model=new Model(world.harbor,world.WaterRadius,world.length,false);
         foreach(var part in view.model.parts)
         {
@@ -126,6 +131,7 @@ public sealed class HarborView : MonoBehaviour
 
     void LateUpdate()
     {
+        if (model==null) return;
         if (!cameraTransform && Camera.main) cameraTransform=Camera.main.transform;
         if (!cameraTransform) return;
         foreach(var item in visibility)

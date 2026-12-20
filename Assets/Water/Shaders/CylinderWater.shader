@@ -47,6 +47,7 @@ Shader "Grace/VWater/Cylinder Surface"
             int _DownwashWaveCount;
             float4 _DownwashWaves[64], _DownwashWaveMotion[64], _DownwashWaveShape;
             float _DownwashVisualTime;
+            sampler2D _HarborShore;
             float4 _TerrainGrid, _Harbor;
             struct appdata { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; };
             struct v2f
@@ -87,6 +88,14 @@ Shader "Grace/VWater/Cylinder Surface"
                 // Same triangle diagonal and interpolation as the terrain mesh.
                 float height=u<=v ? h00*(1-v)+h01*(v-u)+h11*u : h00*(1-u)+h10*(u-v)+h11*v;
                 float bed=height-_TerrainGrid.z;
+                if (_Harbor.z<0)
+                {
+                    float aHarbor=surface.x/_CylinderRadius-_Harbor.x;
+                    float2 uvHarbor=float2(surface.y-_Harbor.y,
+                        _Harbor.w-atan2(sin(aHarbor),cos(aHarbor))*_CylinderRadius)/float2(1560,620);
+                    if (all(uvHarbor>=0) && all(uvHarbor<1) &&
+                        tex2Dlod(_HarborShore,float4(uvHarbor,0,0)).r>.5) bed=max(bed,.31);
+                }
                 if (_Harbor.z>0)
                 {
                     float theta=surface.x/_CylinderRadius-_Harbor.x;

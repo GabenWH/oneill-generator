@@ -321,6 +321,10 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   plan:
+    waterfront: 1
+    useT01: 0
+    quayZ: -95
+    serviceSeconds: 136.25
     angle: 30
     inset: 780
     width: 312

@@ -9,6 +9,7 @@ public class WorldBootstrap : MonoBehaviour
     [Min(1)] public int landStripes = 3;
     [Header("Lunar sky")]
     public Shader lunarSkyShader;
+    public TextAsset lunarColor, lunarElevation;
     public Texture2D starfield;
     [Header("Custom Drone")]
     public GameObject dronePrefab;
@@ -109,6 +110,8 @@ public class WorldBootstrap : MonoBehaviour
             orbit.habitatCamera = camera;
             orbit.sunlight = sun;
             orbit.skyShader = lunarSkyShader;
+            orbit.lunarColor = lunarColor;
+            orbit.lunarElevation = lunarElevation;
             orbit.starfield = starfield;
         }
 

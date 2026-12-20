@@ -18,6 +18,11 @@ public static class CylinderOrbitChecks
         var shadows = sun.GetComponent<CylinderSunShadows>();
         Require(shadows && shadows.sun == sun && RenderSettings.sun == sun, "Shared Sun");
         Require(RenderSettings.skybox.shader == orbit.skyShader && orbit.skyShader.isSupported, "Sky shader");
+        var map = RenderSettings.skybox.GetTexture("_MoonMap") as Texture2D;
+        var heights = RenderSettings.skybox.GetTexture("_Elevation") as Texture2D;
+        Require(map && map.width == 2048 && map.isDataSRGB && map.wrapModeU == TextureWrapMode.Repeat &&
+            map.wrapModeV == TextureWrapMode.Clamp, "LROC albedo or wrapping");
+        Require(heights && heights.width == 1440 && !heights.isDataSRGB && heights.format == TextureFormat.R16, "LOLA elevation");
         Require(sun.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable &&
             QualitySettings.shadowDistance > 0, "Enable real-time shadows for this check.");
         var world = orbit.world.transform;
@@ -31,6 +36,7 @@ public static class CylinderOrbitChecks
             Vector3 direction = -sun.transform.forward;
             Vector3 disc = RenderSettings.skybox.GetVector("_SunDirection");
             Require(Vector3.Dot(disc, direction) > .99999f, "Disc and directional light disagree");
+            Require(Mathf.Abs(RenderSettings.skybox.GetFloat("_SunVisibility") - orbit.SunVisibility) < .0001f, "Stale Sun halo");
             if (sun.intensity > 0)
             {
                 Vector3 published = Shader.GetGlobalVector("_CylinderShadowSunDirection");

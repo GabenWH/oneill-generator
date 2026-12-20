@@ -13,7 +13,27 @@ namespace GraceLunarOrbit
         public Light sunlight;
         public Shader skyShader;
         public Texture2D starfield;
-        public Texture2D moonAlbedo;
+        public TextAsset lunarColor, lunarElevation;
+        private Texture2D albedo, elevation;
+
+        // OneillMoonPlanet stores raw rows north first. Upload unchanged and
+        // flip latitude in the shader. Only the LROC color data is sRGB.
+        private static Texture2D LoadMap(TextAsset source, int width, int height, TextureFormat format, bool linear)
+        {
+            if (!source || !SystemInfo.SupportsTextureFormat(format)) return null;
+            var bytes = source.GetData<byte>();
+            if (bytes.Length != width * height * (linear ? 2 : 3)) return null;
+            var texture = new Texture2D(width, height, format, true, linear)
+            {
+                name = source.name,
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+            texture.LoadRawTextureData(bytes);
+            texture.Apply(true, true);
+            return texture;
+        }
 
         [Header("Circular orbit and inertial Sun")]
         [Min(1)] public float altitudeMetres = 100000f;
@@ -24,6 +44,8 @@ namespace GraceLunarOrbit
         [Header("Close Moon presentation only")]
         [Tooltip("Minimum gap in metres from the projected outer shell to the smooth Moon. Disable for physical orbital distance.")]
         public bool closeMoon = true;
+        [Tooltip("Show a wider swath of the real Moon within its apparent limb. Disable for literal local surface sampling.")]
+        public bool showLunarGlobe = true;
         [Min(1)] public float visualClearanceMetres = 4000f;
 
         // Bound the shell's radial projection over every orbital phase. The
@@ -78,10 +100,13 @@ namespace GraceLunarOrbit
             dayGround = RenderSettings.ambientGroundColor;
             sky = new Material(skyShader) { name = "Lunar Orbit Sky (runtime)" };
             sky.SetTexture("_Stars", starfield);
-            sky.SetFloat("_HasMoonMap", moonAlbedo ? 1f : 0f);
-            if (moonAlbedo) sky.SetTexture("_MoonMap", moonAlbedo);
+            albedo = LoadMap(lunarColor, 2048, 1024, TextureFormat.RGB24, false);
+            elevation = LoadMap(lunarElevation, 1440, 720, TextureFormat.R16, true);
+            if (!albedo || !elevation) Debug.LogWarning("Missing or unsupported lunar raster. Check LROC and LOLA bindings.", this);
+            if (albedo) sky.SetTexture("_MoonMap", albedo);
+            if (elevation) sky.SetTexture("_Elevation", elevation);
             sky.SetFloat("_MoonRadiusKm", (float)(LunarOrbitMath.MoonRadius / 1000));
-            sky.SetFloat("_SunCosRadius", (float)Math.Cos(SunRadiusRadians));
+            sky.SetFloat("_SunChord", (float)(2 * Math.Sin(SunRadiusRadians / 2)));
             RenderSettings.skybox = sky;
             RenderSettings.sun = sunlight;
             ApplyPose();
@@ -130,10 +155,13 @@ namespace GraceLunarOrbit
             RenderSettings.ambientGroundColor = dayGround * ambient;
 
             sky.SetVector("_MoonCenterKm", moon);
+            sky.SetFloat("_GlobeProjection", showLunarGlobe ? 3f : 0f);
             sky.SetVector("_SunDirection", sun);
+            sky.SetFloat("_SunVisibility", SunVisibility);
             Quaternion worldToInertial = Quaternion.Inverse(inertialToWorld);
             double lunarRotation = LunarOrbitMath.Angle(0, 2 * Math.PI / 2360591.5, simulationSeconds);
-            Quaternion inertialToMoon = Quaternion.AngleAxis((float)(-lunarRotation * 180 / Math.PI), Vector3.forward);
+            // Choose an opening longitude over the near-side maria.
+            Quaternion inertialToMoon = Quaternion.AngleAxis(175f + (float)(-lunarRotation * 180 / Math.PI), Vector3.forward);
             sky.SetMatrix("_WorldToMoon", Matrix4x4.Rotate(inertialToMoon * worldToInertial));
             sky.SetMatrix("_WorldToInertial", Matrix4x4.Rotate(worldToInertial));
         }
@@ -154,6 +182,8 @@ namespace GraceLunarOrbit
                 sunlight.intensity = dayIntensity;
                 sunlight.transform.rotation = previousRotation;
             }
+            if (albedo) Destroy(albedo);
+            if (elevation) Destroy(elevation);
             Destroy(sky);
             sky = null;
         }

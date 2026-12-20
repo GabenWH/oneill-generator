@@ -3,12 +3,14 @@ Shader "Grace/Lunar Orbit Sky"
     Properties
     {
         _Stars ("Star panorama", 2D) = "black" {}
-        _MoonMap ("Moon equirectangular albedo", 2D) = "white" {}
+        _MoonMap ("Moon equirectangular albedo", 2D) = "gray" {}
+        _Elevation ("LOLA elevation", 2D) = "gray" {}
         _MoonCenterKm ("Moon center relative to camera", Vector) = (-1837.4,0,0,0)
         _MoonRadiusKm ("Moon radius km", Float) = 1737.4
         _SunDirection ("Direction to Sun", Vector) = (1,0,0,0)
-        _SunCosRadius ("Cos solar angular radius", Float) = 0.99998918
-        _HasMoonMap ("Has Moon map", Float) = 0
+        _SunChord ("Solar limb chord", Float) = 0.0046513
+        _SunVisibility ("Visible solar fraction", Float) = 1
+        _GlobeProjection ("Wider lunar surface projection", Float) = 3
     }
     SubShader
     {
@@ -24,8 +26,10 @@ Shader "Grace/Lunar Orbit Sky"
             struct appdata { float4 vertex : POSITION; };
             struct v2f { float4 vertex : SV_POSITION; float3 direction : TEXCOORD0; };
             sampler2D _MoonMap, _Stars;
+            sampler2D_float _Elevation;
+            float4 _Elevation_TexelSize;
             float3 _MoonCenterKm, _SunDirection;
-            float _MoonRadiusKm, _SunCosRadius, _HasMoonMap;
+            float _MoonRadiusKm, _SunChord, _SunVisibility, _GlobeProjection;
             float4x4 _WorldToMoon, _WorldToInertial;
             v2f vert(appdata v)
             {
@@ -34,7 +38,7 @@ Shader "Grace/Lunar Orbit Sky"
                 o.direction = mul((float3x3)unity_ObjectToWorld, v.vertex.xyz);
                 return o;
             }
-            fixed4 frag(v2f i) : SV_Target
+            float4 frag(v2f i) : SV_Target
             {
                 float3 ray = normalize(i.direction);
                 float3 sun = normalize(_SunDirection);
@@ -47,25 +51,46 @@ Shader "Grace/Lunar Orbit Sky"
                     if (t > 0)
                     {
                         float3 n = normalize(ray*t-_MoonCenterKm);
-                        float3 mapN = mul((float3x3)_WorldToMoon,n);
-                        // Z is lunar north in the orbital model. A lat/long texture
-                        // maps longitude horizontally and north at the top.
-                        float2 uv = float2(atan2(mapN.y,mapN.x)/(2*UNITY_PI)+0.5,
-                            asin(clamp(mapN.z,-1,1))/UNITY_PI+0.5);
-                        float3 albedo = lerp(float3(0.38,0.38,0.37),tex2D(_MoonMap,uv).rgb,_HasMoonMap);
-                        return fixed4(albedo * (0.018 + 0.982*max(0,dot(n,sun))),1);
+                        // Widen the sampled surface for globe readability only after
+                        // testing the actual limb. No effect on light or occultation.
+                        float3 mapN = mul((float3x3)_WorldToMoon,normalize(n-ray*_GlobeProjection));
+                        // +Z north, -Y east when viewed from +X in Unity.
+                        // Both source rasters start at the north pole (v=0).
+                        float2 uv = float2(0.5-atan2(mapN.y,mapN.x)/(2*UNITY_PI),
+                            0.5-asin(clamp(mapN.z,-1,1))/UNITY_PI);
+                        float2 dx = ddx(uv), dy = ddy(uv);
+                        dx.x -= round(dx.x);
+                        dy.x -= round(dy.x);
+                        float3 albedo = tex2Dgrad(_MoonMap,uv,dx,dy).rgb;
+
+                        // LOLA is R16, 0.5 m per count. The constant datum
+                        // cancels in central differences. Preserve the round limb.
+                        float2 du = float2(_Elevation_TexelSize.x,0);
+                        float2 dv = float2(0,_Elevation_TexelSize.y);
+                        float eastRise = tex2Dgrad(_Elevation,uv+du,dx,dy).r - tex2Dgrad(_Elevation,uv-du,dx,dy).r;
+                        float northRise = tex2Dgrad(_Elevation,uv-dv,dx,dy).r - tex2Dgrad(_Elevation,uv+dv,dx,dy).r;
+                        float equator = max(length(mapN.xy),0.001);
+                        float3 east = float3(mapN.y,-mapN.x,0)/equator;
+                        float3 north = cross(east,mapN);
+                        float scale = 32.7675/(2*UNITY_PI*_MoonRadiusKm*dv.y);
+                        float3 normal = normalize(mapN - scale*(east*eastRise/max(equator,0.08)+north*northRise));
+                        float3 localSun = mul((float3x3)_WorldToMoon,sun);
+                        float daylight = saturate(dot(normal,localSun))*smoothstep(-0.015,0.015,dot(mapN,localSun));
+                        return float4(albedo * (0.018 + 0.982*daylight),1);
                     }
                 }
-                float solar = dot(ray,sun);
-                float width = max(fwidth(solar),0.0000001);
-                float disc = smoothstep(_SunCosRadius-width,_SunCosRadius+width,solar);
-                float glow = pow(max(0,solar),3000)*0.05;
+                // Chord distance remains precise at sub-degree angles. The
+                // Moon intersection above masks the actual solar disc per ray.
+                float distanceToSun = length(ray-sun);
+                float aa = max(0.5*fwidth(distanceToSun),1e-6);
+                float disc = 1-smoothstep(_SunChord-aa,_SunChord+aa,distanceToSun);
+                float glow = _SunVisibility * (0.45*exp(-distanceToSun*120)+0.065*exp(-distanceToSun*24));
                 float3 inertialRay = mul((float3x3)_WorldToInertial,ray);
                 // Same panoramic mapping as the original Built-in skybox.
                 float2 starsUV = float2(0.5-atan2(inertialRay.z,inertialRay.x)/(2*UNITY_PI),
                     0.5+asin(clamp(inertialRay.y,-1,1))/UNITY_PI);
                 float3 stars = tex2D(_Stars,starsUV).rgb;
-                return fixed4(stars+float3(1,0.96,0.84)*(disc+glow),1);
+                return float4(stars + float3(1,0.91,0.72)*(3.5*disc+glow),1);
             }
             ENDCG
         }

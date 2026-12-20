@@ -20,11 +20,15 @@ public static class CylinderOrbitChecks
         Require(RenderSettings.skybox.shader == orbit.skyShader && orbit.skyShader.isSupported, "Sky shader");
         Require(orbit.earthMap && RenderSettings.skybox.GetTexture("_EarthMap") == orbit.earthMap &&
             orbit.earthMap.isDataSRGB, "Earth panorama");
+        CheckImportedMap(orbit.lunarColor, "Albedo2048x1024", 2048, 1024, 3);
+        CheckImportedMap(orbit.lunarElevation, "Lola1440x720", 1440, 720, 2);
         var map = RenderSettings.skybox.GetTexture("_MoonMap") as Texture2D;
         var heights = RenderSettings.skybox.GetTexture("_Elevation") as Texture2D;
-        Require(map && map.width == 2048 && map.isDataSRGB && map.wrapModeU == TextureWrapMode.Repeat &&
+        Require(map && map.width == 2048 && map.height == 1024 && map.mipmapCount == 12 &&
+            map.format == TextureFormat.RGB24 && map.isDataSRGB && map.wrapModeU == TextureWrapMode.Repeat &&
             map.wrapModeV == TextureWrapMode.Clamp, "LROC albedo or wrapping");
-        Require(heights && heights.width == 1440 && !heights.isDataSRGB && heights.format == TextureFormat.R16, "LOLA elevation");
+        Require(heights && heights.width == 1440 && heights.height == 720 && heights.mipmapCount == 11 &&
+            !heights.isDataSRGB && heights.format == TextureFormat.R16, "LOLA elevation");
         Require(sun.shadows != LightShadows.None && QualitySettings.shadows != ShadowQuality.Disable &&
             QualitySettings.shadowDistance > 0, "Enable real-time shadows for this check.");
         var world = orbit.world.transform;
@@ -77,6 +81,15 @@ public static class CylinderOrbitChecks
             orbit.ApplyPose();
             shadows.Refresh();
         }
+    }
+
+    private static void CheckImportedMap(TextAsset asset, string name, int width, int height, int bytesPerPixel)
+    {
+        Require(asset && asset.name == name, $"Missing or incorrect lunar binding for {name}");
+        int actual = asset.GetData<byte>().Length;
+        int expected = width * height * bytesPerPixel;
+        Require(actual == expected, $"{name}: imported {actual} bytes, expected {expected}");
+        Debug.Log($"{name}: imported {actual} bytes ({width}x{height}, {bytesPerPixel} bytes/pixel, base level only).");
     }
 
     private static void CheckEarth(bool hidden)

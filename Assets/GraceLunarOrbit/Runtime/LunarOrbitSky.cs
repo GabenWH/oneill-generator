@@ -24,19 +24,40 @@ namespace GraceLunarOrbit
         // flip latitude in the shader. Only the LROC color data is sRGB.
         private static Texture2D LoadMap(TextAsset source, int width, int height, TextureFormat format, bool linear)
         {
-            if (!source || !SystemInfo.SupportsTextureFormat(format)) return null;
-            var bytes = source.GetData<byte>();
-            if (bytes.Length != width * height * (linear ? 2 : 3)) return null;
-            var texture = new Texture2D(width, height, format, true, linear)
+            int bytesPerPixel = format == TextureFormat.RGB24 ? 3 : 2; // R16
+            int expected = width * height * bytesPerPixel;
+            if (!source || !SystemInfo.SupportsTextureFormat(format))
             {
-                name = source.name,
-                wrapModeU = TextureWrapMode.Repeat,
-                wrapModeV = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear
-            };
-            texture.LoadRawTextureData(bytes);
-            texture.Apply(true, true);
-            return texture;
+                Debug.LogWarning($"Lunar {format} map missing or unsupported ({width}x{height}, {expected} bytes).");
+                return null;
+            }
+
+            Texture2D texture = null;
+            try
+            {
+                var bytes = source.GetData<byte>();
+                if (bytes.Length != expected)
+                {
+                    Debug.LogWarning($"{source.name}: imported {bytes.Length} bytes, expected {expected} for {width}x{height} {format}.", source);
+                    return null;
+                }
+                texture = new Texture2D(width, height, format, true, linear);
+                texture.name = source.name;
+                texture.wrapModeU = TextureWrapMode.Repeat;
+                texture.wrapModeV = TextureWrapMode.Clamp;
+                texture.filterMode = FilterMode.Trilinear;
+                // Both raw assets contain only mip zero. Apply generates the rest.
+                texture.SetPixelData(bytes, 0);
+                texture.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                return texture;
+            }
+            catch (Exception error) when (error is UnityException || error is ArgumentException ||
+                                          error is InvalidOperationException)
+            {
+                if (texture) Destroy(texture);
+                Debug.LogWarning($"Could not upload {source.name} ({format}): {error.Message}", source);
+                return null;
+            }
         }
 
         [Header("Circular orbit and inertial Sun")]
@@ -107,7 +128,6 @@ namespace GraceLunarOrbit
             if (earthMap) sky.SetTexture("_EarthMap", earthMap);
             albedo = LoadMap(lunarColor, 2048, 1024, TextureFormat.RGB24, false);
             elevation = LoadMap(lunarElevation, 1440, 720, TextureFormat.R16, true);
-            if (!albedo || !elevation) Debug.LogWarning("Missing or unsupported lunar raster. Check LROC and LOLA bindings.", this);
             if (albedo) sky.SetTexture("_MoonMap", albedo);
             if (elevation) sky.SetTexture("_Elevation", elevation);
             sky.SetFloat("_MoonRadiusKm", (float)(LunarOrbitMath.MoonRadius / 1000));

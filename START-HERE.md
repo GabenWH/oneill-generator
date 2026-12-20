@@ -1,5 +1,7 @@
 # O’Neill cylinder integration
 
+On the Harbor Island branch, select **Moon → Cylinder A → Harbor Island → Frame harbor** before Play. See the [editor guide, offline views and geometry budget](docs/harbor/README.md). The default drone launch is above the landing.
+
 Open `Assets/Scenes/SampleScene.unity` in Unity **2022.3.62f3**, Built-in rendering. Use **Tools → O'Neill → Frame editable Moon** before Play. See the [Moon editor walkthrough](docs/lunar-flight/editor.md) for cylinder settings and flight selection. If this scene was already open while the files changed, stop Play and reopen it after imports finish.
 
 The scene uses three continuous land bands alternating with three glass bands. Land, glass and water share `CylinderChunk`; terrain has a solid outer shell and exposed side walls, while adjacent glass tiles omit their internal boundary faces. Regeneration replaces the previous generated world.

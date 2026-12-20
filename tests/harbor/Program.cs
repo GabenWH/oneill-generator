@@ -37,6 +37,9 @@ foreach(var f in g.faces)
         Check(Abs(edge.X)<=8.01f,"unsegmented curved cross-section");
 }
 Check(g.faces.Count>1000 && g.faces.Count<50000 && g.props.Count<=20,"budget");
+int propUnique=1668+320+968;
+int propPlaced=g.props.Sum(item=>item.id switch {33=>1668,64=>320,149=>968,_=>throw new Exception()});
+Check(g.faces.Count+propUnique==39754 && g.faces.Count+propPlaced==48278 && g.props.Count+3==20,"geometry budget changed");
 Check(g.props.Any(x=>x.id==33)&&g.props.Any(x=>x.id==64)&&g.props.Any(x=>x.id==149),"prop reuse");
 Console.WriteLine($"PASS layout, water, route grades and deterministic regeneration. {g.faces.Count} triangles, {g.props.Count} shared prop placements");
 foreach(var group in g.props.GroupBy(x=>x.id))Console.WriteLine($"{group.Key}: {group.Count()}");

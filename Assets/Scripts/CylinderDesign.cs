@@ -21,6 +21,8 @@ public sealed class CylinderDesign : MonoBehaviour
 
     public void Configure(ONeillWorld world)
     {
+        var island=GetComponentInChildren<HarborIsland>();
+        world.harbor=island && island.isActiveAndEnabled && island.Problem==null ? island.plan : null;
         world.radius = radius;
         world.length = length;
         world.terrainAmplitude = terrainAmplitude;

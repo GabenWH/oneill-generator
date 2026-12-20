@@ -183,6 +183,13 @@ public sealed class CylinderDesignEditor : Editor
                 MoonEditor.Place(moon);
             }
             if (!moon) return;
+            var port=c.GetComponentInChildren<HarborIsland>(true);
+            if (GUILayout.Button(port ? "Edit harbor island" : "Add harbor island"))
+            {
+                port=HarborIslandEditor.Add(c);
+                Selection.activeGameObject=port.gameObject;
+                HarborIslandEditor.Frame(port,false);
+            }
             if (!moon.cylinders.Exists(e => e.cylinder == c))
             {
                 if (GUILayout.Button("Register with Moon"))

@@ -30,6 +30,12 @@ p=new HarborPlan();
 var g=new HarborGeometry(p);
 var h2=new HarborGeometry(p);
 Check(g.faces.SequenceEqual(h2.faces) && g.props.SequenceEqual(h2.props),"repeatable geometry");
+foreach(var f in g.faces)
+{
+    // A single 184 m straight chord would float a metre above the curved road.
+    foreach(var edge in new[]{f.a-f.b,f.b-f.c,f.c-f.a})
+        Check(Abs(edge.X)<=8.01f,"unsegmented curved cross-section");
+}
 Check(g.faces.Count>1000 && g.faces.Count<50000 && g.props.Count<=20,"budget");
 Check(g.props.Any(x=>x.id==33)&&g.props.Any(x=>x.id==64)&&g.props.Any(x=>x.id==149),"prop reuse");
 Console.WriteLine($"PASS layout, water, route grades and deterministic regeneration. {g.faces.Count} triangles, {g.props.Count} shared prop placements");

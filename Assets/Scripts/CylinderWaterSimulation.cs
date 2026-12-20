@@ -304,7 +304,9 @@ public class CylinderWaterSimulation : MonoBehaviour
         float u=around-a,v=along-row;
         float h00=terrainHeightSamples[row*terrainAround+a],h10=terrainHeightSamples[row*terrainAround+next];
         float h01=terrainHeightSamples[(row+1)*terrainAround+a],h11=terrainHeightSamples[(row+1)*terrainAround+next];
-        return u<=v ? h00*(1-v)+h01*(v-u)+h11*u : h00*(1-u)+h10*(u-v)+h11*v;
+        float coarse=u<=v ? h00*(1-v)+h01*(v-u)+h11*u : h00*(1-u)+h10*(u-v)+h11*v;
+        if (world.harbor==null) return coarse;
+        return Mathf.Max(coarse,world.seaLevel+world.harbor.Height(world.HarborX(angle),z-world.HarborZ));
     }
 
     private void SubmitFans()
@@ -522,6 +524,9 @@ public class CylinderWaterSimulation : MonoBehaviour
         material.SetFloat("_CylinderRadius", world.WaterRadius);
         material.SetFloat("_CylinderLength", world.length);
         material.SetTexture("_TerrainHeightMap", terrainHeightMap);
+        var port=world.harbor;
+        material.SetVector("_Harbor",port==null ? Vector4.zero : new Vector4(port.angle*Mathf.Deg2Rad,
+            world.HarborZ,port.width*.5f,port.height));
         material.SetVector("_TerrainGrid", new Vector4(chunks.angularChunks * chunks.angularResolution,
             chunks.longitudinalChunks * chunks.longitudinalResolution, world.seaLevel, 0));
         material.SetFloat("_LandStripes", chunks.landStripes);

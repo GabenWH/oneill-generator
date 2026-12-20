@@ -65,6 +65,9 @@ public sealed class Moon : MonoBehaviour
             if (!c || c.transform.parent != transform) return "Each entry needs a direct cylinder child of this Moon.";
             if (!seen.Add(c)) return "Duplicate cylinder reference. Create a new instance for each slot.";
             if (!e.spawn) continue;
+            var islands=c.GetComponentsInChildren<HarborIsland>();
+            if (islands.Length>1) return "Only one harbor island per cylinder.";
+            if (islands.Length==1 && islands[0].enabled && islands[0].Problem!=null) return islands[0].Problem;
             if (c.radius <= c.terrainAmplitude || c.length <= 0 || c.surfaceGravity <= 0 ||
                 c.capReferenceRadius <= 0 || e.altitudeMetres <= 0 || e.visualClearanceMetres <= 0)
                 return "Check positive dimensions, gravity, altitude and clearance. Terrain must fit inside the radius.";

@@ -77,6 +77,7 @@ public class CylinderChunkManager : MonoBehaviour
                         angularResolution, longitudinalResolution, ChunkEdges.None);
                 }
             }
+        HarborView.Build(generatedRoot.transform,world);
         if (design && design.endCapPrefab)
         {
             // Copy only static geometry. Keep nested transforms, including

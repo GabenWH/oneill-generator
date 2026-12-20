@@ -138,12 +138,13 @@ public class DroneController : MonoBehaviour
         {
             RaycastHit hit = groundHits[i];
             var land = hit.collider.GetComponentInParent<LandChunk>();
-            if (hit.collider.GetComponentInParent<CylinderChunk>() == null &&
+            var port=hit.collider.GetComponentInParent<HarborView>();
+            if (!port && hit.collider.GetComponentInParent<CylinderChunk>() == null &&
                 hit.collider.GetComponentInParent<CylinderWindowChunk>() == null) continue;
             Vector3 surfaceRadius = hit.point - world.transform.position;
             surfaceRadius.z = 0f;
             // Submerged terrain is handled by the water simulation instead.
-            if (land != null && surfaceRadius.magnitude >= world.WaterRadius) continue;
+            if ((land != null || port != null) && surfaceRadius.magnitude >= world.WaterRadius) continue;
             closest = Mathf.Min(closest, hit.distance);
         }
         Vector3 local = world.transform.InverseTransformPoint(rb.position);

@@ -12,6 +12,10 @@ public class ONeillWorld : MonoBehaviour
     [Min(.01f)] public float glassThickness = 20f;
     public float seaLevel;
 
+    [System.NonSerialized] public HarborPlan harbor;
+    public float HarborZ => length*.5f-harbor.inset;
+    public float HarborX(float angle) => Mathf.DeltaAngle(harbor.angle,angle*Mathf.Rad2Deg)*Mathf.Deg2Rad*WaterRadius;
+
     public float WaterRadius => radius - seaLevel;
     public float OuterRadius => radius + Mathf.Max(terrainDepth, terrainAmplitude + glassThickness);
 
@@ -21,7 +25,14 @@ public class ONeillWorld : MonoBehaviour
         float x = Mathf.Cos(angle) * 3f + 100f;
         float y = Mathf.Sin(angle) * 3f + 100f;
         float noise = Mathf.PerlinNoise(x, y + z * .0005f);
-        return (noise * 2f - 1f) * terrainAmplitude;
+        float natural=(noise * 2f - 1f) * terrainAmplitude;
+        if (harbor==null) return natural;
+        // Lower the coarse mesh under the fine colliding island. Include
+        // a grid-cell margin so high neighbouring samples cannot cut through.
+        float edge=Mathf.Max(Mathf.Abs(HarborX(angle))-harbor.width*.5f-135,
+            Mathf.Abs(z-HarborZ)-330);
+        return Mathf.Lerp(seaLevel-11,natural,Mathf.SmoothStep(0,1,edge/160));
+
     }
 
     [Header("Artificial Gravity")]

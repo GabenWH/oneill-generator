@@ -74,6 +74,12 @@ public class WorldBootstrap : MonoBehaviour
             (world.radius - groundHeight - droneSurfaceClearance));
         // Fly along the habitat; the model's +Y and fans point inward.
         drone.transform.rotation = Quaternion.LookRotation(Vector3.forward, -outward);
+        if (world.harbor!=null && design.GetComponentInChildren<HarborIsland>().startAboveLanding)
+        {
+            var start=HarborIsland.Point(world.harbor,world.WaterRadius,world.length,world.harbor.landingX,32,-156);
+            drone.transform.position=world.transform.TransformPoint(start);
+            drone.transform.rotation=HarborIsland.Facing(start)*Quaternion.Euler(13,0,0);
+        }
         var gravity = drone.GetComponent<CylinderGravity>();
         if (gravity == null) gravity = drone.AddComponent<CylinderGravity>();
         gravity.world = world;

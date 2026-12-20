@@ -1,0 +1,20 @@
+from pathlib import Path
+import re
+
+scene = Path("Assets/Scenes/SampleScene.unity").read_text()
+assert "m_Name: Moon\n" in scene, "no saved Moon"
+ids = re.findall(r"^--- !u!\d+ &(\d+)", scene, re.M)
+assert len(ids) == len(set(ids))
+assert scene.count("  - cylinder: {fileID:") == 1
+target = re.search(r"flightCylinder: {fileID: (\d+)}", scene)[1]
+assert target in ids and "  - cylinder: {fileID: "+target+"}" in scene
+for key in ("altitudeMetres: 100000", "visualClearanceMetres: 4000", "inclinationDegrees: 20",
+            "phaseDegrees: 210", "radius: 4000", "length: 32000"):
+    assert key in scene
+for name in ["Moon", "CylinderDesign", "WorldBootstrap"]:
+    guid = re.search(r"guid: (\w+)", Path("Assets/Scripts/"+name+".cs.meta").read_text())[1]
+    assert scene.count(guid) == 1
+    if name == "CylinderDesign":
+        assert guid in Path("Assets/Prefabs/Cylinder.prefab").read_text()
+assert "Generated Cylinder" not in scene
+print("PASS saved Moon, one flight reference, defaults and script GUIDs")

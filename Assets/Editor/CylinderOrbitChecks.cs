@@ -43,6 +43,10 @@ public static class CylinderOrbitChecks
         {
             Require(Sample(0) > .9f && sun.intensity > 1f, "Initial sunlight through glass");
             Vector3 start = orbit.StationPositionKm;
+            Vector3 moon = RenderSettings.skybox.GetVector("_MoonCenterKm");
+            Vector3 offset = (orbit.habitatCamera.transform.position - world.position) / 1000f;
+            Require(Math.Abs((moon + offset).magnitude * 1000 - orbit.SkyDistanceMetres) < 1, "Sky scale");
+            Require(Math.Abs(start.magnitude * 1000 - orbit.OrbitRadius) < 1, "Physical orbit scale");
             Color day = RenderSettings.ambientSkyColor;
             Require(Sample(Math.PI / (3 * orbit.world.AngularVelocity)) == 0, "Land after 60 degrees of spin");
             Sample(orbit.OrbitPeriodSeconds / 2);

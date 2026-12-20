@@ -50,6 +50,16 @@ namespace GraceLunarOrbit
         public static double OrbitX(double radius, double angle) { return radius * Math.Cos(angle); }
         public static double OrbitY(double radius, double angle) { return radius * Math.Sin(angle); }
 
+        // Support of a finite cylinder along the Moon direction, maximized
+        // over the inclined orbit so that the apparent distance stays constant.
+        public static double ProjectedExtent(double radius, double halfLength, double inclinationDegrees)
+        {
+            double maxAxis = Math.Abs(Math.Sin(inclinationDegrees * Math.PI / 180));
+            double diagonal = Math.Sqrt(radius * radius + halfLength * halfLength);
+            double axis = Math.Min(maxAxis, halfLength / diagonal);
+            return radius * Math.Sqrt(1 - axis * axis) + halfLength * axis;
+        }
+
         // Artistic preview weighting, not a reflected-irradiance calculation.
         public static double MoonFillWeight(double moonAngularRadius, double phaseCosine)
         {

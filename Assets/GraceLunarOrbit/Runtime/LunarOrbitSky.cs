@@ -21,6 +21,18 @@ namespace GraceLunarOrbit
         public float initialOrbitDegrees = 210f;
         public Vector3 directionToSunInertial = new Vector3(-0.8660254f, -0.5f, 0.25f);
         public double simulationSeconds;
+        [Header("Close Moon presentation only")]
+        [Tooltip("Minimum gap in metres from the projected outer shell to the smooth Moon. Disable for physical orbital distance.")]
+        public bool closeMoon = true;
+        [Min(1)] public float visualClearanceMetres = 4000f;
+
+        // Bound the shell's radial projection over every orbital phase. The
+        // maximum axial component in the inclined plane is |sin(inclination)|.
+        public double SkyDistanceMetres => closeMoon
+            ? LunarOrbitMath.MoonRadius + visualClearanceMetres +
+                LunarOrbitMath.ProjectedExtent(world.OuterRadius, world.length / 2, inclinationDegrees)
+            : OrbitRadius;
+
         [Header("Artistic ambient response")]
         [Range(0, 1)] public float nightAmbient = 0.18f;
         [Range(0, 0.2f)] public float moonFill = 0.04f;
@@ -95,7 +107,10 @@ namespace GraceLunarOrbit
             Quaternion inertialToWorld = world.transform.rotation *
                 Quaternion.AngleAxis((float)(-spin * 180 / Math.PI), Vector3.forward);
             Vector3 cameraOffsetKm = (habitatCamera.transform.position - world.transform.position) / 1000f;
-            Vector3 moon = inertialToWorld * -StationPositionKm - cameraOffsetKm;
+            // Keep the orbit clock and SI trajectory independent of the sky.
+            // Disc, phase and observer eclipse must all use the same visible limb.
+            Vector3 visualStationKm = StationPositionKm * (float)(SkyDistanceMetres / r);
+            Vector3 moon = inertialToWorld * -visualStationKm - cameraOffsetKm;
             Vector3 sun = inertialToWorld * (directionToSunInertial.sqrMagnitude > 1e-6f
                 ? directionToSunInertial.normalized : Vector3.right);
 

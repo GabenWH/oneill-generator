@@ -16,6 +16,7 @@ public class WorldBootstrap : MonoBehaviour
     [Header("Cylinder Materials")]
     public Material landMaterial;
     public Material windowMaterial;
+    public EndCapSettings endCaps = new EndCapSettings();
     public Color lowColor, midColor, highColor;
     [Header("Custom VWater")]
     public Material waterMaterial;
@@ -40,6 +41,7 @@ public class WorldBootstrap : MonoBehaviour
         manager.landStripes = landStripes;
         manager.landMaterial = landMaterial;
         manager.glassMaterial = windowMaterial;
+        manager.endCaps = endCaps;
         if (waterMaterial != null)
         {
             runtimeWaterMaterial = new Material(waterMaterial) { name = "Cylinder water (runtime)" };

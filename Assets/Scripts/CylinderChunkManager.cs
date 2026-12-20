@@ -14,6 +14,7 @@ public class CylinderChunkManager : MonoBehaviour
     [Header("Materials")]
     public Material landMaterial;
     public Material glassMaterial;
+    public EndCapSettings endCaps = new EndCapSettings();
     public Material waterMaterial;
     public Color lowColor;
     public Color midColor;
@@ -102,6 +103,9 @@ public class CylinderChunkManager : MonoBehaviour
         var cap = go.AddComponent<CylinderEndCap>();
         go.GetComponent<MeshRenderer>().sharedMaterial = glassMaterial;
         go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-        cap.Generate(world.radius, 16, angularChunks * angularResolution, 100f, facesPositiveZ);
+        var options = endCaps ?? new EndCapSettings();
+        cap.Generate(world.radius, Mathf.Clamp(options.radialResolution, 16, 128),
+            angularChunks * angularResolution, world.radius * Mathf.Clamp(options.riseFraction, .05f, .5f),
+            facesPositiveZ, landStripes * 2, options, this);
     }
 }

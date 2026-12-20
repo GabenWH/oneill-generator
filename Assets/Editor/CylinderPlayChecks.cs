@@ -99,6 +99,7 @@ public static class CylinderPlayChecks
             Camera camera = Camera.main;
             if (stage == 0)
             {
+                CheckEndCaps(manager);
                 if (gpu) Capture(camera, "/tmp/oneill-flight-start.png");
                 // Place the actual fans over a submerged valley in the middle of a land band.
                 float angle = 30f * Mathf.Deg2Rad, z = 0;
@@ -186,6 +187,36 @@ public static class CylinderPlayChecks
 
     private static int ReadCount(CylinderWaterSimulation water, string name)
         => (int)(typeof(CylinderWaterSimulation).GetProperty(name)?.GetValue(water) ?? 0);
+
+    private static void CheckEndCaps(CylinderChunkManager manager)
+    {
+        var caps = manager.GetComponentsInChildren<CylinderEndCap>();
+        Require(caps.Length == 2 && caps[0].transform.localPosition.z * caps[1].transform.localPosition.z < 0,
+            "One dome at each end.");
+        int around = manager.angularChunks * manager.angularResolution;
+        foreach (var cap in caps)
+        {
+            float z = cap.transform.localPosition.z;
+            Require(Mathf.Abs(z) == manager.world.length * .5f, "Shell attachment plane unchanged.");
+            var render = cap.GetComponent<MeshFilter>().sharedMesh;
+            var collision = cap.GetComponent<MeshCollider>().sharedMesh;
+            var materials = cap.GetComponent<MeshRenderer>().sharedMaterials;
+            Require(render.subMeshCount == 3 && materials.Length == 3 && materials[0] == manager.glassMaterial
+                && materials[1] != null && materials[2] != null, "Glass and both frame finishes assigned.");
+            Require(render.GetIndexCount(0) == 2 * collision.GetIndexCount(0), "Single physics pane, two visual faces.");
+            var vertices = collision.vertices;
+            Require(vertices[0].z * z > 0, "Dome rises outward.");
+            Require(Mathf.Abs(cap.AxialExtent - manager.endCaps.AxialEnvelope(manager.world.radius)) < .01f,
+                "Measured protrusion agrees with placement envelope.");
+            for (int i = 0; i < around; i++)
+            {
+                float a = i * (Mathf.PI * 2f / around);
+                var shell = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * manager.world.radius;
+                Require(vertices[vertices.Length - around + i].Equals(shell), "Cap matches the shell grid.");
+            }
+            Debug.Log("CYLINDER_CAP_PASS " + cap.name + " extent=" + cap.AxialExtent);
+        }
+    }
 
     private static void CheckAppearanceConfiguration(CylinderWaterSimulation water, DroneRig rig)
     {

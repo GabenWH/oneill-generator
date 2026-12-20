@@ -15,7 +15,7 @@ manager = (scripts / "CylinderChunkManager.cs").read_text()
 bootstrap = (scripts / "WorldBootstrap.cs").read_text()
 assert (scripts / "WorldBootstrap.cs.meta").read_text().split("guid: ")[1].split()[0] in scene
 assert "manager.GenerateWorld();" in bootstrap
-assert "cap.Generate(world.radius, 16, angularChunks * angularResolution, 100f," in manager
+assert "manager.endCaps = endCaps;" in bootstrap and "new EndCapGeometry" in (scripts / "CylinderEndCap.cs").read_text()
 assert "world.length * .5f, false" in manager and "-world.length * .5f, true" in manager
 R, L, stripes = [
     int(re.search(r"^  " + key + r": (\d+)$", scene, re.M)[1])
@@ -28,7 +28,7 @@ assert (R, L, stripes, N) == (4000, 32000, 3, 288), "Recheck design against chan
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
 s.render.engine = "CYCLES"
-s.cycles.samples = 12
+s.cycles.samples = 10
 s.cycles.use_denoising = False
 s.render.resolution_x, s.render.resolution_y = 1152, 864
 s.render.resolution_percentage = 100
@@ -88,7 +88,7 @@ def build(name, vertices, faces, material, concept=False):
     mesh.materials.append(material)
     if concept:
         proposed.append(obj)
-        assert all(abs(z) <= L / 2 and x * x + y * y <= R**2 + 0.01 for x, y, z in vertices)
+        assert all(abs(z) <= L / 2 + 850 and x * x + y * y <= R**2 + 10 for x, y, z in vertices)
     return obj
 
 
@@ -115,139 +115,64 @@ for i in range(6):
             )
 
 
-def end(sign):
-    def depth(r):
-        return 100 * (1 - (r / R) ** 2)
+# The C# geometry test writes the actual local-space meshes. Split material
+# groups into independently editable objects and discard unused back vertices.
+for label, sign in [('A', 1), ('B', -1)]:
+    vertices, groups = [], {}
+    for line in (output / (label + '.obj')).read_text().splitlines():
+        kind, *values = line.split()
+        if kind == 'v':
+            x, y, z = map(float, values)
+            vertices.append((x, y, z + sign * L / 2))
+        elif kind == 'g':
+            faces = groups[values[0]] = []
+        elif kind == 'f':
+            faces.append(tuple(int(v) - 1 for v in values))
+    assert vertices[0] == (0, 0, sign * (L / 2 + 800))
+    for name, mat in [('Glazing', glass), ('White', white), ('Graphite', steel)]:
+        faces = groups[name]
+        used = sorted({i for face in faces for i in face})
+        index = {v: i for i, v in enumerate(used)}
+        obj = build(label + ' ' + name, [vertices[i] for i in used],
+                    [tuple(index[v] for v in face) for face in faces], mat, True)
+        obj.data.polygons.foreach_set('use_smooth', [True] * len(faces))
 
-    def axial(d):
-        return sign * (L / 2 - d)
-
-    # Same fan, grid and diagonals as CylinderEndCap.Generate.
-    verts = [(0, 0, axial(100))]
-    faces = []
-    for row in range(16):
-        r = R * (row + 1) / 16
-        for i in range(N):
-            verts.append(point(i, r, axial(depth(r))))
-            a = 1 + row * N + i
-            b = 1 + row * N + (i + 1) % N
-            if row == 0:
-                faces.append((0, a, b))
-            else:
-                faces.extend([(a - N, a, b - N), (b - N, a, b)])
-    if sign > 0:
-        faces = [f[::-1] for f in faces]
-    assert all(verts[-N + i] == point(i, R, sign * L / 2) for i in range(N))
-    pane = build("Dish", verts, faces, glass)
-
-    # Sweep closed sections over the same angular stations as the glass.
-    def rail(name, section, mat, spans=((0, N),)):
-        v, f = [], []
-        m = len(section)
-        for start, stop in spans:
-            base = len(v)
-            for i in range(start, stop + 1):
-                v.extend(point(i, r, axial(d)) for r, d in section)
-                if i == start:
-                    continue
-                for k in range(m):
-                    a = len(v) - 2 * m + k
-                    b = len(v) - 2 * m + (k + 1) % m
-                    f.append((a, b, b + m, a + m))
-            if stop - start < N:
-                f.extend([tuple(range(base, base + m)), tuple(reversed(range(len(v) - m, len(v))))])
-        build(name, v, f, mat, True)
-
-    rail(
-        "Rim",
-        [(3830, 21), (3860, 1), (4000, 1), (4000, 94), (3970, 121), (3880, 121), (3830, 82)],
-        steel,
-    )
-    rail(
-        "Crown",
-        [(3870, 0), (3980, 0), (3980, 127), (3870, 127)],
-        white,
-        [(i, i + 11) for i in range(0, N, 12)],
-    )
-    rail("Rim stripe", [(3848, 6), (3860, 1), (3860, 111), (3848, 101)], white)
-    for r, w, h, mat in [
-        (490, 47, 42, steel),
-        (540, 22, 48, white),
-        (438, 9, 38, white),
-        (1500, 9, 11, white),
-        (2500, 16, 19, steel),
-        (2530, 7, 22, white),
-        (3280, 8, 10, white),
-    ]:
-        d = depth(r)
-        rail("Hoop", [(r - w, d - h), (r + w, d - h), (r + w, d + h), (r - w, d + h)], mat)
-
-    # Tapered paired spars on band boundaries, lighter intermediate mullions.
-    for major in (True, False):
-        v, f = [], []
-        for i in range(0, N, 12):
-            if (i % 48 == 0) != major:
-                continue
-            angle = tau * i / N
-            for side in ((-1, 1) if major else (0,)):
-                for j in range(15):
-                    r = 510 + j * 3350 / 14
-                    w = (14 + 19 * j / 14) if major else 8
-                    h = w * 1.1
-                    offset = side * (w + 6 + 22 * j / 14)
-                    a = len(v)
-                    for t, z in [(-w, -h), (w, -h), (w, h), (-w, h)]:
-                        v.append(
-                            (
-                                r * cos(angle) - (offset + t) * sin(angle),
-                                r * sin(angle) + (offset + t) * cos(angle),
-                                axial(max(1, depth(r) + z)),
-                            )
-                        )
-                    if j:
-                        for k in range(4):
-                            b, c = a + k, a + (k + 1) % 4
-                            f.append((b - 4, c - 4, c, b))
-        build("Twin ribs" if major else "Mullions", v, f, white if major else steel, True)
-    return pane
-
-
-panes = [end(1), end(-1)]
-assert len(proposed) % 2 == 0
-half = len(proposed) // 2
-for front, back in zip(proposed[:half] + panes[:1], proposed[half:] + panes[1:]):
-    assert len(front.data.vertices) == len(back.data.vertices)
-    for v, w in zip(front.data.vertices, back.data.vertices):
-        assert (v.co.x, v.co.y, v.co.z) == (w.co.x, w.co.y, -w.co.z)
-print(f"Validated {half} mirrored frame parts per end and {N} shell samples per dish")
 bpy.ops.object.camera_add()
 camera = s.camera = bpy.context.object
-camera.data.clip_end = 100000
+camera.data.clip_end = 150000
 camera.data.clip_start = 1
 views = [
-    ("A-interior", (0, 0, 6000), (0, 0, 16000), 29),
-    ("B-exterior", (0, 0, -27000), (0, 0, -16000), 32),
-    ("A-oblique", (8300, -5500, 23400), (0, 0, 15300), 34),
-    ("B-join", (2950, -940, -14300), (3740, 0, -16000), 38),
+    ('A-oblique', (9500, -6500, 21600), (0, 0, 15000), 35),
+    ('B-near', (2650, -780, -17700), (3660, 0, -16280), 36),
+    ('A-side', (0, -12400, 16000), (0, 0, 16000), 42),
+    ('Both-far', (36000, -25000, 11500), (0, 0, 0), 37),
+    ('B-interior', (0, 0, -6200), (0, 0, -16000), 28),
 ]
 for label, eye, target, lens in views:
     camera.location = eye
-    camera.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
+    camera.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler()
     camera.data.lens = lens
-    if label == "A-interior":
+    if label == 'A-side':
+        camera.rotation_euler = (1.57079632679, 0, 0)
+        camera.data.type = 'ORTHO'
+        camera.data.ortho_scale = 10200
+        s.render.resolution_y = 440
+    elif label == 'Both-far':
+        camera.data.type = 'ORTHO'
+        camera.data.ortho_scale = 40000
+        camera.rotation_euler.rotate_axis('Z', 1.57079632679)
+        s.render.resolution_y = 440
+    else:
+        camera.data.type = 'PERSP'
+        s.render.resolution_y = 864
+    if label == 'A-oblique':
         sky.image.pack()
         for area in bpy.context.screen.areas:
-            if area.type == "VIEW_3D":
+            if area.type == 'VIEW_3D':
                 area.spaces.active.clip_end = camera.data.clip_end
-                area.spaces.active.region_3d.view_perspective = "CAMERA"
-        bpy.ops.wm.save_as_mainfile(filepath=str(output / "Endcap-study.blend"), compress=True)
-        if "--model-only" in sys.argv:
+                area.spaces.active.region_3d.view_perspective = 'CAMERA'
+        bpy.ops.wm.save_as_mainfile(filepath=str(output / 'Endcap-domes.blend'), compress=True)
+        if '--model-only' in sys.argv:
             break
-    for after in (False, True):
-        for obj in proposed:
-            obj.hide_render = not after
-        for pane, sign in zip(panes, (1, -1)):
-            # Unity's Cull Back hides the near dish when viewed from outside.
-            pane.hide_render = not after and sign * eye[2] > L / 2
-        s.render.filepath = str(output / (label + ("-after.png" if after else "-before.png")))
-        bpy.ops.render.render(write_still=True)
+    s.render.filepath = str(output / (label + '.png'))
+    bpy.ops.render.render(write_still=True)
